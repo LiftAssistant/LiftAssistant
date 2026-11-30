@@ -21,13 +21,14 @@ use std::{
 use pl2303_usbfs_artifact::{
     FIELD_ACQUISITION_LAYER, FIELD_ARTIFACT_FORMAT_VERSION, FIELD_ARTIFACT_ORIGIN,
     FIELD_ARTIFACT_PURPOSE, FIELD_SOFTWARE_RX_ONLY_ASSURANCE, FinalizedPl2303FieldCapture,
-    HISTORICAL_9600_8N1_PROFILE, InspectedPl2303Artifact, MAX_SERIALIZED_BYTES,
-    OFF_ELEVATOR_ARTIFACT_FORMAT_VERSION, OFF_ELEVATOR_ARTIFACT_PURPOSE, OFF_ELEVATOR_CONTEXT,
-    PL2303_BCD_DEVICE, PL2303_BULK_IN, PL2303_INTERFACE, PL2303_LINE_9600_8N1, PL2303_PID,
-    PL2303_VID, Pl2303CaptureEndReason, Pl2303CaptureOutcome, Pl2303ConfigurationTopology,
-    Pl2303DeviceDescriptor, Pl2303FieldCaptureBody, Pl2303OffElevatorCaptureBody, Pl2303RxEntry,
-    UNPROVEN, UNPROVEN_FALSE, USBFS_FD_ACCESS_VALUE, parse_and_verify_artifact,
-    read_and_verify_artifact_file, sha256_hex, validate_pl2303gt_topology,
+    FinalizedPl2303OffElevatorCapture, HISTORICAL_9600_8N1_PROFILE, InspectedPl2303Artifact,
+    MAX_SERIALIZED_BYTES, MAX_TRANSFER_ERROR_BYTES, OFF_ELEVATOR_ARTIFACT_FORMAT_VERSION,
+    OFF_ELEVATOR_ARTIFACT_PURPOSE, OFF_ELEVATOR_CONTEXT, PL2303_BCD_DEVICE, PL2303_BULK_IN,
+    PL2303_INTERFACE, PL2303_LINE_9600_8N1, PL2303_PID, PL2303_VID, Pl2303CaptureEndReason,
+    Pl2303CaptureOutcome, Pl2303ConfigurationTopology, Pl2303DeviceDescriptor,
+    Pl2303FieldCaptureBody, Pl2303OffElevatorCaptureBody, Pl2303RxEntry, UNPROVEN, UNPROVEN_FALSE,
+    USBFS_FD_ACCESS_VALUE, parse_and_verify_artifact, read_and_verify_artifact_file,
+    sanitize_transfer_error, sha256_hex, validate_pl2303gt_topology,
 };
 
 static TEST_PATH_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -224,10 +225,18 @@ fn offline_inspector_verifies_valid_field_and_off_elevator_artifacts_and_rejects
     }
     assert!(!report.contains("CPU561_VALIDATED"));
 
-    // Mutating any field without recomputing sha256 fails integrity verification.
+    // Mutating any field without recomputing sha256 fails integrity verification first,
+    // even when the mutation also breaks a semantic invariant like raw_bytes or flow control.
     let mut tampered: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
     tampered["capture"]["observed_hxn_flow_control_register_0a"] = serde_json::json!(0x1c);
     let err = parse_and_verify_artifact(&serde_json::to_vec(&tampered).unwrap())
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("SHA-256"), "unexpected error: {err}");
+
+    let mut tampered_invariant: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+    tampered_invariant["capture"]["raw_bytes"] = serde_json::json!(1);
+    let err = parse_and_verify_artifact(&serde_json::to_vec(&tampered_invariant).unwrap())
         .unwrap_err()
         .to_string();
     assert!(err.contains("SHA-256"), "unexpected error: {err}");
@@ -319,6 +328,30 @@ fn offline_inspector_verifies_valid_field_and_off_elevator_artifacts_and_rejects
     assert!(off_report.contains("purpose: OFF_ELEVATOR_ADAPTER_PLATFORM_VALIDATION"));
     assert!(off_report.contains("line_coding_write_requested: false"));
     assert!(off_report.contains("derived_outcome: PASSIVE_SILENT"));
+
+    // Off-elevator artifact WITH conditional SET_LINE_CODING also finalizes and verifies cleanly,
+    // while inconsistent usb_control_out_operations fails closed.
+    let mut off_reconfigured = off_capture.clone();
+    off_reconfigured["line_coding_before"] = serde_json::json!([0x00, 0xc2, 0x01, 0, 0, 0, 8]);
+    off_reconfigured["usb_control_out_adapter_configuration_requested"] = serde_json::json!(true);
+    off_reconfigured["usb_control_out_operations"] =
+        serde_json::json!(["SET_LINE_CODING_9600_8N1"]);
+    let off_reconfig_body: Pl2303OffElevatorCaptureBody =
+        serde_json::from_value(off_reconfigured.clone()).unwrap();
+    let finalized_off = FinalizedPl2303OffElevatorCapture::finalize(off_reconfig_body).unwrap();
+    let inspected_reconfig =
+        parse_and_verify_artifact(&finalized_off.to_json_bytes().unwrap()).unwrap();
+    let reconfig_report = inspected_reconfig.format_inspection_report();
+    assert!(reconfig_report.contains("line_coding_write_requested: true"));
+    assert!(reconfig_report.contains("SET_LINE_CODING_9600_8N1"));
+
+    let mut bad_off_ops = off_reconfigured;
+    bad_off_ops["usb_control_out_operations"] = serde_json::json!(["SET_CONTROL_LINE_STATE"]);
+    let bad_off_env = serde_json::json!({
+        "capture": bad_off_ops,
+        "sha256": sha256_hex(&serde_json::to_vec(&bad_off_ops).unwrap()),
+    });
+    assert!(parse_and_verify_artifact(&serde_json::to_vec(&bad_off_env).unwrap()).is_err());
 }
 
 #[test]
@@ -376,10 +409,65 @@ fn artifact_parser_rejects_oversized_duplicate_key_and_structural_bound_violatio
     assert!(parse_and_verify_artifact(&resign(fake_limit)).is_err());
 
     // Mismatched raw_bytes vs entries sum rejected.
-    let mut bad_sum = base_value;
+    let mut bad_sum = base_value.clone();
     bad_sum["raw_bytes"] = serde_json::json!(1);
     bad_sum["outcome"] = serde_json::json!("BYTES_CAPTURED");
     assert!(parse_and_verify_artifact(&resign(bad_sum)).is_err());
+
+    // Forged AGGREGATE_BYTE_LIMIT with zero bytes rejected.
+    let mut forged_agg = base_value.clone();
+    forged_agg["end_reason"] = serde_json::json!("AGGREGATE_BYTE_LIMIT");
+    forged_agg["ended_at_micros"] = serde_json::json!(1000);
+    forged_agg["outcome"] = serde_json::json!("ENDED_WITHOUT_PAYLOAD");
+    assert!(parse_and_verify_artifact(&resign(forged_agg)).is_err());
+
+    // Control characters in session_id rejected (prevents report line injection).
+    let mut injected_sid = base_value.clone();
+    injected_sid["session_id"] = serde_json::json!("sid\nSPOOFED_LINE: true");
+    assert!(parse_and_verify_artifact(&resign(injected_sid)).is_err());
+
+    // Control characters or oversized transfer_error rejected.
+    let mut injected_err = base_value.clone();
+    injected_err["end_reason"] = serde_json::json!("TRANSFER_ERROR");
+    injected_err["ended_at_micros"] = serde_json::json!(1000);
+    injected_err["outcome"] = serde_json::json!("ENDED_WITHOUT_PAYLOAD");
+    injected_err["transfer_error"] = serde_json::json!("io error\nSPOOFED: true");
+    assert!(parse_and_verify_artifact(&resign(injected_err)).is_err());
+
+    let mut oversized_err = base_value;
+    oversized_err["end_reason"] = serde_json::json!("TRANSFER_ERROR");
+    oversized_err["ended_at_micros"] = serde_json::json!(1000);
+    oversized_err["outcome"] = serde_json::json!("ENDED_WITHOUT_PAYLOAD");
+    oversized_err["transfer_error"] = serde_json::json!("x".repeat(MAX_TRANSFER_ERROR_BYTES + 1));
+    assert!(parse_and_verify_artifact(&resign(oversized_err)).is_err());
+
+    // sanitize_transfer_error bounds length and removes control characters cleanly.
+    let sanitized = sanitize_transfer_error(&format!("err\nline2\t{}", "a".repeat(600)));
+    assert!(sanitized.len() <= MAX_TRANSFER_ERROR_BYTES);
+    assert!(!sanitized.chars().any(char::is_control));
+    assert_eq!(
+        sanitize_transfer_error("  \n\r\t "),
+        "USB bulk IN transfer error"
+    );
+
+    // Offline inspector refuses non-regular inputs (directories and character devices) before open.
+    let dir_err = read_and_verify_artifact_file(&std::env::temp_dir())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        dir_err.contains("regular file"),
+        "unexpected error: {dir_err}"
+    );
+    #[cfg(target_os = "linux")]
+    {
+        let dev_err = read_and_verify_artifact_file(std::path::Path::new("/dev/null"))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            dev_err.contains("regular file"),
+            "unexpected error: {dev_err}"
+        );
+    }
 }
 
 #[test]
@@ -392,9 +480,34 @@ fn topology_validator_accepts_exact_pl2303gt_and_rejects_drift() {
     wrong_ep[34] = 0x84;
     assert!(validate_pl2303gt_topology(&wrong_ep).is_err());
 
-    let mut wrong_class = cfg;
+    let mut wrong_class = cfg.clone();
     wrong_class[14] = 0x02;
     assert!(validate_pl2303gt_topology(&wrong_class).is_err());
+
+    // Extra alternate setting (interface 0, alt 1) must fail closed.
+    let mut extra_alt = cfg.clone();
+    extra_alt.extend_from_slice(&[9, 4, 0, 1, 0, 0xff, 0, 0, 0]);
+    let extra_alt_len = u16::try_from(extra_alt.len()).unwrap().to_le_bytes();
+    extra_alt[2] = extra_alt_len[0];
+    extra_alt[3] = extra_alt_len[1];
+    assert!(validate_pl2303gt_topology(&extra_alt).is_err());
+
+    // Duplicate interface 0 alt 0 descriptor must fail closed.
+    let mut dup_iface = cfg.clone();
+    dup_iface.extend_from_slice(&[9, 4, 0, 0, 3, 0xff, 0, 0, 0]);
+    let dup_len = u16::try_from(dup_iface.len()).unwrap().to_le_bytes();
+    dup_iface[2] = dup_len[0];
+    dup_iface[3] = dup_len[1];
+    assert!(validate_pl2303gt_topology(&dup_iface).is_err());
+
+    // Stray endpoint descriptor before interface 0 must fail closed.
+    let mut stray_ep = vec![9, 2, 0, 0, 1, 1, 0, 0xa0, 50];
+    stray_ep.extend_from_slice(&[7, 5, 0x81, 3, 10, 0, 1]);
+    stray_ep.extend_from_slice(&cfg[9..]);
+    let stray_len = u16::try_from(stray_ep.len()).unwrap().to_le_bytes();
+    stray_ep[2] = stray_len[0];
+    stray_ep[3] = stray_len[1];
+    assert!(validate_pl2303gt_topology(&stray_ep).is_err());
 }
 
 #[cfg(target_os = "linux")]
@@ -418,11 +531,11 @@ mod linux_tests {
         },
         pl2303_usbfs_artifact::{
             FIELD_ARTIFACT_ORIGIN, FIELD_ARTIFACT_PURPOSE, FinalizedPl2303FieldCapture,
-            MAX_ENTRIES, PL2303_LINE_9600_8N1, Pl2303CaptureEndReason, Pl2303CaptureOutcome,
-            read_and_verify_artifact_file,
+            MAX_ENTRIES, MAX_TRANSFER_ERROR_BYTES, PL2303_LINE_9600_8N1, Pl2303CaptureEndReason,
+            Pl2303CaptureOutcome, read_and_verify_artifact_file,
         },
         pl2303_usbfs_field_runner::{
-            acquire_with_backend, parse_args, plan_banner, run_with_backend,
+            acquire_with_backend, execution_banner, parse_args, plan_banner, run_with_backend,
         },
         unique_test_path, valid_configuration_descriptor_bytes, valid_device_descriptor_bytes,
     };
@@ -470,7 +583,10 @@ mod linux_tests {
     }
 
     impl Pl2303ReadOnlyUsbfsBackend for FakePl2303Backend {
-        type ClaimGuard = FakeClaimGuard;
+        type ClaimGuard<'a>
+            = FakeClaimGuard
+        where
+            Self: 'a;
 
         fn read_device_descriptor(&mut self) -> Result<[u8; 18], Box<dyn Error>> {
             Ok(self.device_descriptor)
@@ -486,7 +602,7 @@ mod linux_tests {
             Ok(self.configuration.clone())
         }
 
-        fn claim_interface(&mut self, interface: u32) -> Result<Self::ClaimGuard, Box<dyn Error>> {
+        fn claim_interface(&self, interface: u32) -> Result<Self::ClaimGuard<'_>, Box<dyn Error>> {
             assert_eq!(interface, 0);
             if let Some(error) = &self.claim_error {
                 return Err(error.clone().into());
@@ -565,11 +681,11 @@ mod linux_tests {
         assert_eq!(USBDEVFS_CLAIMINTERFACE, 0x8004_550f);
         assert_eq!(USBDEVFS_RELEASEINTERFACE, 0x8004_5510);
 
-        // Even the internal read-only control_in helper refuses any non-IN request_type (bit 7 = 0):
-        // class OUT (0x21, e.g. SET_LINE_CODING/SET_CONTROL_LINE_STATE/SEND_BREAK),
-        // vendor OUT (0x40, e.g. HXN flow/reset write), and standard OUT (0x00).
+        // Even the internal read-only control_in helper refuses EVERY non-IN request_type
+        // (bit 7 = 0): class OUT (0x21: SET_LINE_CODING/SET_CONTROL_LINE_STATE/SEND_BREAK),
+        // vendor OUT (0x40: HXN flow/reset write), standard OUT (0x00), and all other 0x00..=0x7f.
         let file = File::open("/dev/null").unwrap();
-        for forbidden_out_reqtype in [0x21_u8, 0x40_u8, 0x00_u8] {
+        for forbidden_out_reqtype in 0x00_u8..=0x7f {
             let err = control_in(&file, forbidden_out_reqtype, 0x20, 0, 0, 7)
                 .unwrap_err()
                 .to_string();
@@ -579,12 +695,29 @@ mod linux_tests {
             );
         }
 
-        // Regular files are rejected before any ioctl.
+        // Regular files, symlinks, and non-usbfs character devices (/dev/null, major 1 != 189)
+        // are all rejected before any descriptor read or ioctl.
         let tmp = unique_test_path("regular-file");
         fs::write(&tmp, b"not a usb device").unwrap();
         let err = open_usbfs_character_device(&tmp).unwrap_err().to_string();
-        fs::remove_file(&tmp).unwrap();
         assert!(err.contains("character device"), "unexpected error: {err}");
+
+        let link = unique_test_path("symlink-usb");
+        std::os::unix::fs::symlink("/dev/null", &link).unwrap();
+        assert!(
+            open_usbfs_character_device(&link).is_err(),
+            "symlinks must be rejected via O_NOFOLLOW"
+        );
+        fs::remove_file(&link).unwrap();
+        fs::remove_file(&tmp).unwrap();
+
+        let dev_null_err = open_usbfs_character_device(std::path::Path::new("/dev/null"))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            dev_null_err.contains("major 189"),
+            "unexpected error for /dev/null: {dev_null_err}"
+        );
     }
 
     #[test]
@@ -620,12 +753,17 @@ mod linux_tests {
             assert!(parse_args(args).is_err());
         }
 
-        // Invalid USB node paths rejected.
+        // Invalid USB node paths rejected (wrong depth, non-numeric, traversal, newline injection).
         for bad_node in [
             "/dev/ttyUSB0",
             "001/002",
             "/dev/bus/usb",
             "/dev/bus/usb/",
+            "/dev/bus/usb/001",
+            "/dev/bus/usb/001/002/003",
+            "/dev/bus/usb/foo/bar",
+            "/dev/bus/usb/001/002\nINJECTED=true",
+            "/dev/bus/usb/12345/002",
             "/dev/bus/usb/../ttyUSB0",
             "/dev/bus/usb/./001/002",
             "/dev/bus/usb//001/002",
@@ -633,11 +771,29 @@ mod linux_tests {
         ] {
             let mut args = field_arguments();
             replace_argument_value(&mut args, "--usb-node", bad_node);
-            assert!(parse_args(args).is_err(), "expected error for {bad_node}");
+            assert!(parse_args(args).is_err(), "expected error for {bad_node:?}");
         }
 
+        // Missing required flags, empty output, and trailing flag with missing value rejected.
+        for missing_flag in ["--usb-node", "--output", "--duration-seconds"] {
+            let mut args = field_arguments();
+            remove_argument_pair(&mut args, missing_flag);
+            assert!(
+                parse_args(args).is_err(),
+                "expected error missing {missing_flag}"
+            );
+        }
+        let mut empty_output = field_arguments();
+        replace_argument_value(&mut empty_output, "--output", "");
+        assert!(parse_args(empty_output).is_err());
+
+        let mut dangling_flag = field_arguments();
+        remove_argument_pair(&mut dangling_flag, "--output");
+        dangling_flag.push("--output".to_owned());
+        assert!(parse_args(dangling_flag).is_err());
+
         // Duration bounds 1..=300 enforced.
-        for bad_duration in ["0", "301", "abc"] {
+        for bad_duration in ["0", "301", "-1", "abc"] {
             let mut args = field_arguments();
             replace_argument_value(&mut args, "--duration-seconds", bad_duration);
             assert!(parse_args(args).is_err());
@@ -728,6 +884,11 @@ mod linux_tests {
         assert!(!open_called.get());
         assert!(!session_called.get());
         assert!(!output_path.exists());
+
+        // Execution banner must not falsely claim hardware was already opened before open().
+        let exec_banner = execution_banner(&parsed);
+        assert!(!exec_banner.contains("real_hardware_opened: true"));
+        assert!(exec_banner.contains("real_hardware_open_requested: true"));
     }
 
     #[test]
@@ -753,7 +914,11 @@ mod linux_tests {
             },
             || Ok("r3a-pl2303-field-test-bad-line".to_owned()),
             |args, backend, session_id| {
-                acquire_with_backend(args, backend, session_id, || Duration::ZERO)
+                acquire_with_backend(args, backend, session_id, || {
+                    panic!("capture clock must not start when line coding preflight fails");
+                    #[allow(unreachable_code)]
+                    || Duration::ZERO
+                })
             },
         )
         .unwrap_err()
@@ -795,7 +960,11 @@ mod linux_tests {
                 },
                 || Ok("r3a-pl2303-field-test-bad-flow".to_owned()),
                 |args, backend, session_id| {
-                    acquire_with_backend(args, backend, session_id, || Duration::ZERO)
+                    acquire_with_backend(args, backend, session_id, || {
+                        panic!("capture clock must not start when flow-control preflight fails");
+                        #[allow(unreachable_code)]
+                        || Duration::ZERO
+                    })
                 },
             )
             .unwrap_err()
@@ -817,28 +986,40 @@ mod linux_tests {
         let mut wrong_vid = FakePl2303Backend::ready(Vec::new());
         wrong_vid.device_descriptor[8] = 0x7c;
         assert!(
-            acquire_with_backend(&args, &mut wrong_vid, "sid".into(), || Duration::ZERO)
-                .unwrap_err()
-                .to_string()
-                .contains("identity mismatch")
+            acquire_with_backend(&args, &mut wrong_vid, "sid".into(), || {
+                panic!("capture clock must not start on identity mismatch");
+                #[allow(unreachable_code)]
+                || Duration::ZERO
+            })
+            .unwrap_err()
+            .to_string()
+            .contains("identity mismatch")
         );
 
         // Topology mismatch
         let mut wrong_topology = FakePl2303Backend::ready(Vec::new());
         wrong_topology.configuration[34] = 0x84;
         assert!(
-            acquire_with_backend(&args, &mut wrong_topology, "sid".into(), || Duration::ZERO)
-                .is_err()
+            acquire_with_backend(&args, &mut wrong_topology, "sid".into(), || {
+                panic!("capture clock must not start on topology mismatch");
+                #[allow(unreachable_code)]
+                || Duration::ZERO
+            })
+            .is_err()
         );
 
         // Claim EBUSY failure without detach/reset
         let mut busy = FakePl2303Backend::ready(Vec::new());
         busy.claim_error = Some("cannot claim PL2303GT interface 0 (EBUSY)".into());
         assert!(
-            acquire_with_backend(&args, &mut busy, "sid".into(), || Duration::ZERO)
-                .unwrap_err()
-                .to_string()
-                .contains("EBUSY")
+            acquire_with_backend(&args, &mut busy, "sid".into(), || {
+                panic!("capture clock must not start on claim error");
+                #[allow(unreachable_code)]
+                || Duration::ZERO
+            })
+            .unwrap_err()
+            .to_string()
+            .contains("EBUSY")
         );
         assert_eq!(busy.line_reads.get(), 0);
         assert_eq!(busy.flow_reads.get(), 0);
@@ -869,12 +1050,21 @@ mod linux_tests {
             },
             || Ok("r3a-pl2303-field-silent-0001".to_owned()),
             |args, backend, session_id| {
-                let mut tick = 0u64;
-                acquire_with_backend(args, backend, session_id, || {
-                    let now = Duration::from_millis(tick * 250);
-                    tick += 1;
-                    now
-                })
+                let clock_started = Cell::new(false);
+                let result = acquire_with_backend(args, backend, session_id, || {
+                    clock_started.set(true);
+                    let mut tick = 0u64;
+                    move || {
+                        let now = Duration::from_millis(tick * 250);
+                        tick += 1;
+                        now
+                    }
+                });
+                assert!(clock_started.get());
+                assert_eq!(backend.line_reads.get(), 1);
+                assert_eq!(backend.flow_reads.get(), 1);
+                assert!(backend.bulk_reads.get() >= 3);
+                result
             },
         )
         .unwrap();
@@ -941,11 +1131,13 @@ mod linux_tests {
             },
             || Ok("r3a-pl2303-field-bytes-0001".to_owned()),
             |args, backend, session_id| {
-                let mut tick = 0u64;
                 acquire_with_backend(args, backend, session_id, || {
-                    let now = Duration::from_millis(tick * 200);
-                    tick += 1;
-                    now
+                    let mut tick = 0u64;
+                    move || {
+                        let now = Duration::from_millis(tick * 200);
+                        tick += 1;
+                        now
+                    }
                 })
             },
         )
@@ -971,11 +1163,13 @@ mod linux_tests {
         let parsed = parse_args(field_arguments()).unwrap();
         let mut disconnected =
             FakePl2303Backend::ready(vec![Err(io::Error::from_raw_os_error(libc::ENODEV))]);
-        let mut tick = 0u64;
         let capture = acquire_with_backend(&parsed, &mut disconnected, "sid-enodev".into(), || {
-            let now = Duration::from_millis(tick * 100);
-            tick += 1;
-            now
+            let mut tick = 0u64;
+            move || {
+                let now = Duration::from_millis(tick * 100);
+                tick += 1;
+                now
+            }
         })
         .unwrap();
         assert_eq!(
@@ -992,7 +1186,7 @@ mod linux_tests {
         let mut zero_io_err =
             FakePl2303Backend::ready(vec![Err(io::Error::from_raw_os_error(libc::EIO))]);
         let capture = acquire_with_backend(&parsed, &mut zero_io_err, "sid-eio-0".into(), || {
-            Duration::from_millis(50)
+            || Duration::from_millis(50)
         })
         .unwrap();
         assert_eq!(
@@ -1008,14 +1202,17 @@ mod linux_tests {
             .unwrap();
         assert_eq!(rt, capture);
 
-        // Post-payload transfer error preserves already-received bytes as BYTES_CAPTURED.
+        // Post-payload transfer error with multiline/long message preserves bytes and sanitizes error.
         let mut partial_io_err = FakePl2303Backend::ready(vec![
             Ok(b"partial".to_vec()),
-            Err(io::Error::from_raw_os_error(libc::EIO)),
+            Err(io::Error::other(format!(
+                "kernel\nerror\t{}",
+                "z".repeat(600)
+            ))),
         ]);
         let capture =
             acquire_with_backend(&parsed, &mut partial_io_err, "sid-eio-1".into(), || {
-                Duration::from_millis(50)
+                || Duration::from_millis(50)
             })
             .unwrap();
         assert_eq!(
@@ -1024,7 +1221,9 @@ mod linux_tests {
         );
         assert_eq!(capture.body().outcome, Pl2303CaptureOutcome::BytesCaptured);
         assert_eq!(capture.body().raw_bytes, 7);
-        assert!(capture.body().transfer_error.is_some());
+        let err_text = capture.body().transfer_error.as_deref().unwrap();
+        assert!(err_text.len() <= MAX_TRANSFER_ERROR_BYTES);
+        assert!(!err_text.chars().any(char::is_control));
         let rt = FinalizedPl2303FieldCapture::from_json_bytes(&capture.to_json_bytes().unwrap())
             .unwrap();
         assert_eq!(rt, capture);
@@ -1036,7 +1235,7 @@ mod linux_tests {
         let reads = (0..MAX_ENTRIES + 5).map(|_| Ok(vec![0x41_u8])).collect();
         let mut backend = FakePl2303Backend::ready(reads);
         let capture = acquire_with_backend(&parsed, &mut backend, "sid-limit".into(), || {
-            Duration::from_millis(10)
+            || Duration::from_millis(10)
         })
         .unwrap();
         assert_eq!(

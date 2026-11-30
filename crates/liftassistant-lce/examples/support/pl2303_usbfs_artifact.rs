@@ -34,6 +34,7 @@ pub const MAX_ENTRY_BYTES: usize = 64;
 pub const MAX_RAW_BYTES: usize = 1024 * 1024;
 pub const MAX_SERIALIZED_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_SESSION_ID_BYTES: usize = 128;
+pub const MAX_TRANSFER_ERROR_BYTES: usize = 512;
 pub const MAX_USB_NODE_BYTES: usize = 4096;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -307,11 +308,11 @@ impl FinalizedPl2303FieldCapture {
         }
         let envelope: Pl2303FieldCaptureEnvelope = serde_json::from_slice(bytes)?;
         validate_sha256_hex(&envelope.sha256)?;
-        validate_field_body(&envelope.capture)?;
         let expected = sha256_hex(&serde_json::to_vec(&envelope.capture)?);
         if envelope.sha256 != expected {
             return Err("artifact SHA-256 mismatch".into());
         }
+        validate_field_body(&envelope.capture)?;
         Ok(Self {
             body: envelope.capture,
             sha256: envelope.sha256,
@@ -378,6 +379,13 @@ pub struct FinalizedPl2303OffElevatorCapture {
 }
 
 impl FinalizedPl2303OffElevatorCapture {
+    pub fn finalize(body: Pl2303OffElevatorCaptureBody) -> Result<Self, Box<dyn Error>> {
+        validate_off_elevator_body(&body)?;
+        let encoded_body = serde_json::to_vec(&body)?;
+        let sha256 = sha256_hex(&encoded_body);
+        Ok(Self { body, sha256 })
+    }
+
     pub fn body(&self) -> &Pl2303OffElevatorCaptureBody {
         &self.body
     }
@@ -390,17 +398,28 @@ impl FinalizedPl2303OffElevatorCapture {
         Pl2303CaptureOutcome::derive(self.body.raw_bytes, self.body.end_reason)
     }
 
+    pub fn to_json_bytes(&self) -> Result<Vec<u8>, Box<dyn Error>> {
+        let encoded = serde_json::to_vec(&Pl2303OffElevatorCaptureEnvelope {
+            capture: self.body.clone(),
+            sha256: self.sha256.clone(),
+        })?;
+        if encoded.len() > MAX_SERIALIZED_BYTES {
+            return Err(format!("serialized capture too large: {} bytes", encoded.len()).into());
+        }
+        Ok(encoded)
+    }
+
     pub fn from_json_bytes(bytes: &[u8]) -> Result<Self, Box<dyn Error>> {
         if bytes.len() > MAX_SERIALIZED_BYTES {
             return Err(format!("serialized capture too large: {} bytes", bytes.len()).into());
         }
         let envelope: Pl2303OffElevatorCaptureEnvelope = serde_json::from_slice(bytes)?;
         validate_sha256_hex(&envelope.sha256)?;
-        validate_off_elevator_body(&envelope.capture)?;
         let expected = sha256_hex(&serde_json::to_vec(&envelope.capture)?);
         if envelope.sha256 != expected {
             return Err("artifact SHA-256 mismatch".into());
         }
+        validate_off_elevator_body(&envelope.capture)?;
         Ok(Self {
             body: envelope.capture,
             sha256: envelope.sha256,
@@ -443,7 +462,16 @@ pub fn parse_and_verify_artifact(bytes: &[u8]) -> Result<InspectedPl2303Artifact
 pub fn read_and_verify_artifact_file(
     path: &Path,
 ) -> Result<InspectedPl2303Artifact, Box<dyn Error>> {
+    // Reject character devices, FIFOs, sockets, and directories via stat(2) before open(2)
+    // so offline inspection never opens hardware nodes or blocks on special files.
+    let pre_open_meta = std::fs::metadata(path)?;
+    if !pre_open_meta.is_file() {
+        return Err(format!("artifact input {} must be a regular file", path.display()).into());
+    }
     let file = File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(format!("artifact input {} must be a regular file", path.display()).into());
+    }
     let mut bytes = Vec::new();
     let max_read = u64::try_from(MAX_SERIALIZED_BYTES + 1).expect("max serialized fits in u64");
     file.take(max_read).read_to_end(&mut bytes)?;
@@ -639,18 +667,49 @@ pub fn validate_usb_node_path(path: &Path) -> Result<(), String> {
             "--usb-node must be an explicit absolute /dev/bus/usb/<bus>/<dev> path".to_owned(),
         );
     };
-    if rest.is_empty() {
-        return Err("--usb-node must name a specific device node below /dev/bus/usb".to_owned());
-    }
-    for segment in rest.split('/') {
-        if segment.is_empty() || segment == "." || segment == ".." {
-            return Err(
-                "--usb-node must not contain empty, relative, or traversal path components"
-                    .to_owned(),
-            );
-        }
+    let mut segments = rest.split('/');
+    let (Some(bus), Some(dev), None) = (segments.next(), segments.next(), segments.next()) else {
+        return Err(
+            "--usb-node must be an explicit absolute /dev/bus/usb/<bus>/<dev> path".to_owned(),
+        );
+    };
+    if bus.is_empty()
+        || dev.is_empty()
+        || bus.len() > 4
+        || dev.len() > 4
+        || !bus.bytes().all(|b| b.is_ascii_digit())
+        || !dev.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(
+            "--usb-node must name numeric /dev/bus/usb/<bus>/<dev> components without traversal"
+                .to_owned(),
+        );
     }
     Ok(())
+}
+
+pub fn sanitize_transfer_error(message: &str) -> String {
+    let cleaned: String = message
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return "USB bulk IN transfer error".to_owned();
+    }
+    if trimmed.len() <= MAX_TRANSFER_ERROR_BYTES {
+        return trimmed.to_owned();
+    }
+    let mut end = MAX_TRANSFER_ERROR_BYTES;
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    let prefix = trimmed[..end].trim_end();
+    if prefix.is_empty() {
+        "USB bulk IN transfer error".to_owned()
+    } else {
+        prefix.to_owned()
+    }
 }
 
 pub const fn is_hxn_flow_control_none(register_0a: u8) -> bool {
@@ -677,7 +736,6 @@ pub fn validate_pl2303gt_topology(
     }
 
     let mut offset = 9usize;
-    let mut target_interface = false;
     let mut interface_verified = false;
     let mut endpoints = Vec::<(u8, u8, u16, u8)>::new();
 
@@ -696,22 +754,34 @@ pub fn validate_pl2303gt_topology(
                 }
                 let interface_number = configuration[offset + 2];
                 let alternate_setting = configuration[offset + 3];
-                target_interface = interface_number == 0 && alternate_setting == 0;
-                if target_interface {
-                    let endpoint_count = configuration[offset + 4];
-                    let class = configuration[offset + 5];
-                    let subclass = configuration[offset + 6];
-                    let protocol = configuration[offset + 7];
-                    if endpoint_count != 3 || class != 0xff || subclass != 0 || protocol != 0 {
-                        return Err(format!(
-                            "unexpected PL2303GT interface 0 descriptor: endpoints={endpoint_count}, class={class:#04x}, subclass={subclass:#04x}, protocol={protocol:#04x}"
-                        )
-                        .into());
-                    }
-                    interface_verified = true;
+                if interface_verified {
+                    return Err(format!(
+                        "unexpected extra USB interface descriptor (interface={interface_number}, alt={alternate_setting})"
+                    )
+                    .into());
                 }
+                if interface_number != 0 || alternate_setting != 0 {
+                    return Err(format!(
+                        "unexpected PL2303GT interface/alternate setting ({interface_number}/{alternate_setting})"
+                    )
+                    .into());
+                }
+                let endpoint_count = configuration[offset + 4];
+                let class = configuration[offset + 5];
+                let subclass = configuration[offset + 6];
+                let protocol = configuration[offset + 7];
+                if endpoint_count != 3 || class != 0xff || subclass != 0 || protocol != 0 {
+                    return Err(format!(
+                        "unexpected PL2303GT interface 0 descriptor: endpoints={endpoint_count}, class={class:#04x}, subclass={subclass:#04x}, protocol={protocol:#04x}"
+                    )
+                    .into());
+                }
+                interface_verified = true;
             }
-            5 if target_interface => {
+            5 => {
+                if !interface_verified {
+                    return Err("unexpected USB endpoint descriptor before interface 0".into());
+                }
                 if length < 7 {
                     return Err("short USB endpoint descriptor".into());
                 }
@@ -802,8 +872,11 @@ fn validate_common_capture_envelope(view: CommonCaptureView<'_>) -> Result<(), B
         end_reason,
         transfer_error,
     } = view;
-    if session_id.is_empty() || session_id.len() > MAX_SESSION_ID_BYTES {
-        return Err("session_id is empty or exceeds bound".into());
+    if session_id.is_empty()
+        || session_id.len() > MAX_SESSION_ID_BYTES
+        || session_id.chars().any(char::is_control)
+    {
+        return Err("session_id is empty, exceeds bound, or contains control characters".into());
     }
     validate_usb_node_path(Path::new(requested_usb_node))?;
     if requested_profile != HISTORICAL_9600_8N1_PROFILE {
@@ -872,8 +945,16 @@ fn validate_common_capture_envelope(view: CommonCaptureView<'_>) -> Result<(), B
             }
         }
         Pl2303CaptureEndReason::TransferError => match transfer_error {
-            Some(msg) if !msg.is_empty() => {}
-            _ => return Err("TRANSFER_ERROR requires a non-empty transfer_error message".into()),
+            Some(msg)
+                if !msg.is_empty()
+                    && msg.len() <= MAX_TRANSFER_ERROR_BYTES
+                    && !msg.chars().any(char::is_control) => {}
+            _ => {
+                return Err(format!(
+                    "TRANSFER_ERROR requires a non-empty transfer_error message of at most {MAX_TRANSFER_ERROR_BYTES} bytes without control characters"
+                )
+                .into());
+            }
         },
         Pl2303CaptureEndReason::EntryLimit => {
             if entries.len() != MAX_ENTRIES {
@@ -883,9 +964,20 @@ fn validate_common_capture_envelope(view: CommonCaptureView<'_>) -> Result<(), B
                 return Err("ENTRY_LIMIT must not carry transfer_error".into());
             }
         }
-        Pl2303CaptureEndReason::DeviceDisconnected | Pl2303CaptureEndReason::AggregateByteLimit => {
+        Pl2303CaptureEndReason::DeviceDisconnected => {
             if transfer_error.is_some() {
-                return Err(format!("{end_reason} must not carry transfer_error").into());
+                return Err("DEVICE_DISCONNECTED must not carry transfer_error".into());
+            }
+        }
+        Pl2303CaptureEndReason::AggregateByteLimit => {
+            if raw_bytes.saturating_add(MAX_ENTRY_BYTES) <= MAX_RAW_BYTES {
+                return Err(format!(
+                    "AGGREGATE_BYTE_LIMIT requires raw_bytes + {MAX_ENTRY_BYTES} > {MAX_RAW_BYTES}"
+                )
+                .into());
+            }
+            if transfer_error.is_some() {
+                return Err("AGGREGATE_BYTE_LIMIT must not carry transfer_error".into());
             }
         }
     }

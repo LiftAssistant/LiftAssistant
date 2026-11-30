@@ -50,8 +50,9 @@ Both `usbfs` runners are intentionally pinned to the single reviewed adapter:
 - USB VID:PID `067b:23c3`
 - observed `bcdDevice=0305`
 - Prolific PL2303GT / HXN-family behavior
-- character device node under `/dev/bus/usb/<bus>/<dev>` (`fstat` `S_IFCHR`
-  verified before descriptor reads or ioctls)
+- non-symlink numeric character device node `/dev/bus/usb/<bus>/<dev>`
+  (`O_NOFOLLOW | O_NOCTTY | O_CLOEXEC`, `fstat` `S_IFCHR`, and Linux
+  `USB_DEVICE_MAJOR=189` verified before descriptor reads or ioctls)
 - single USB configuration (`bNumConfigurations=1`), interface `0`, alternate
   setting `0`, vendor-specific class `0xff/0/0`
 - observed endpoint topology: `0x81` interrupt IN (10 bytes, interval 1),
@@ -173,27 +174,30 @@ Unlike the off-elevator adapter-validation runner, the field runner performs
 **no configuration repair** and compiles **zero** control-OUT or bulk-OUT paths.
 For an executed field capture, it strictly performs:
 
-1. validate explicit `/dev/bus/usb/<bus>/<dev>` path (no relative/traversal
-   segments) and reserve create-new output file before opening hardware;
-2. open the node `O_RDWR | O_CLOEXEC` and verify via `fstat` that it is a
-   character device;
+1. validate explicit numeric `/dev/bus/usb/<bus>/<dev>` path (two ASCII-digit
+   segments; no traversal, extra depth, or control characters) and reserve a
+   create-new output file before opening hardware;
+2. open the node `O_RDWR | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC` and verify via
+   `fstat` that it is a character device with Linux `USB_DEVICE_MAJOR` (`189`);
 3. read the 18-byte USB device descriptor and require exact
    `067b:23c3 / bcdDevice=0305`;
-4. read the sole configuration descriptor and require exact interface 0
-   (`0xff/0/0`) and endpoint topology (`0x81` interrupt IN, `0x02` bulk OUT
+4. read the sole configuration descriptor and require exact single interface 0
+   alt 0 (`0xff/0/0`, no extra interfaces/alt settings/stray endpoints) and
+   exact endpoint topology (`0x81` interrupt IN, `0x02` bulk OUT
    present-but-unused, `0x83` bulk IN);
 5. claim interface 0 with `USBDEVFS_CLAIMINTERFACE` without detaching a kernel
-   driver or resetting another owner (releasing via `USBDEVFS_RELEASEINTERFACE`
-   on drop);
+   driver or resetting another owner (releasing via lifetime-bound
+   `USBDEVFS_RELEASEINTERFACE` before closing the descriptor);
 6. READ current line coding via control IN (`0xa1 / 0x21`) and require it to
    **already equal** historical `9600/8N1` (`[0x80, 0x25, 0, 0, 0, 0, 8]`); if
    not, **fail closed** with no `SET_LINE_CODING`;
 7. READ HXN flow-control register `0x0a` via vendor control IN (`0xc0 / 0x81`)
    and require it to **already be `NONE`** (`(val & 0x1c) == 0x1c`); if not,
    **fail closed** with no flow-control write;
-8. perform only bounded `USBDEVFS_BULK` IN reads on endpoint `0x83` (max 250 ms
-   slice, up to 4096 entries, 64 bytes per entry, 1 MiB aggregate raw bytes,
-   5 MiB serialized artifact, 1–300 seconds);
+8. only after preflight succeeds, start the bounded duration clock, report
+   `CAPTURE_STARTED`, and perform only bounded `USBDEVFS_BULK` IN reads on
+   endpoint `0x83` (max 250 ms slice, up to 4096 entries, 64 bytes per entry,
+   1 MiB aggregate raw bytes, 5 MiB serialized artifact, 1–300 seconds);
 9. serialize a canonical sorted-key field evidence artifact with SHA-256,
    `write_all`, `sync_all`, and commit (ordinary pre-commit errors remove the
    reserved output file).
@@ -275,9 +279,11 @@ cargo run -p liftassistant-lce \
 
 ### Exact offline artifact validation command (zero hardware I/O)
 
-Validates structure, bounds, safety-flag consistency, outcome consistency, and
-recomputed SHA-256 offline for both field artifacts and off-elevator validation
-artifacts without decoding unsupported LCE protocol semantics:
+Refuses non-regular files (character devices, FIFOs, sockets, directories) via
+`stat(2)` before `open(2)`, verifies recomputed SHA-256 first, and validates
+structure, bounds, safety-flag consistency, and outcome consistency offline for
+both field artifacts and off-elevator validation artifacts without decoding
+unsupported LCE protocol semantics:
 
 ~~~bash
 cargo run -p liftassistant-lce \

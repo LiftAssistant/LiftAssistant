@@ -3,13 +3,18 @@ use std::{
     fs::{File, OpenOptions, remove_file},
     io::Read,
     mem::size_of,
-    os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
+    os::{
+        fd::{AsFd, AsRawFd, BorrowedFd},
+        unix::fs::OpenOptionsExt,
+    },
     path::{Path, PathBuf},
 };
 
-use rustix::fs::{FileType, fstat};
+use rustix::fs::{FileType, fstat, major};
 
 use crate::pl2303_usbfs_artifact::{PL2303_BULK_IN, PL2303_INTERFACE, validate_usb_node_path};
+
+pub const LINUX_USB_DEVICE_MAJOR: u32 = 189;
 
 pub const USBDEVFS_CONTROL: libc::c_ulong = ioc_readwrite::<UsbdevfsCtrlTransfer>(b'U', 0);
 pub const USBDEVFS_BULK: libc::c_ulong = ioc_readwrite::<UsbdevfsBulkTransfer>(b'U', 2);
@@ -62,7 +67,9 @@ const fn ioc_readwrite<T>(type_: u8, number: u8) -> libc::c_ulong {
 /// modem-control (`SET_CONTROL_LINE_STATE`), `SEND_BREAK`, device/endpoint reset,
 /// kernel-driver detach, or flow-control write operation.
 pub trait Pl2303ReadOnlyUsbfsBackend {
-    type ClaimGuard;
+    type ClaimGuard<'a>
+    where
+        Self: 'a;
 
     fn read_device_descriptor(&mut self) -> Result<[u8; 18], Box<dyn Error>>;
 
@@ -71,7 +78,7 @@ pub trait Pl2303ReadOnlyUsbfsBackend {
         configuration_count: u8,
     ) -> Result<Vec<u8>, Box<dyn Error>>;
 
-    fn claim_interface(&mut self, interface: u32) -> Result<Self::ClaimGuard, Box<dyn Error>>;
+    fn claim_interface(&self, interface: u32) -> Result<Self::ClaimGuard<'_>, Box<dyn Error>>;
 
     fn read_line_coding(&self) -> Result<[u8; 7], Box<dyn Error>>;
 
@@ -100,7 +107,7 @@ impl LinuxPl2303ReadOnlyUsbfs {
 }
 
 impl Pl2303ReadOnlyUsbfsBackend for LinuxPl2303ReadOnlyUsbfs {
-    type ClaimGuard = InterfaceClaim;
+    type ClaimGuard<'a> = InterfaceClaim<'a>;
 
     fn read_device_descriptor(&mut self) -> Result<[u8; 18], Box<dyn Error>> {
         read_device_descriptor(&mut self.file)
@@ -113,7 +120,7 @@ impl Pl2303ReadOnlyUsbfsBackend for LinuxPl2303ReadOnlyUsbfs {
         read_single_configuration(&mut self.file, configuration_count)
     }
 
-    fn claim_interface(&mut self, interface: u32) -> Result<Self::ClaimGuard, Box<dyn Error>> {
+    fn claim_interface(&self, interface: u32) -> Result<Self::ClaimGuard<'_>, Box<dyn Error>> {
         claim_interface(&self.file, interface)
     }
 
@@ -134,11 +141,19 @@ pub fn open_usbfs_character_device(usb_node: &Path) -> Result<File, Box<dyn Erro
     let file = OpenOptions::new()
         .read(true)
         .write(true)
-        .custom_flags(libc::O_CLOEXEC)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NOCTTY | libc::O_CLOEXEC)
         .open(usb_node)?;
     let stat = fstat(&file)?;
     if FileType::from_raw_mode(stat.st_mode) != FileType::CharacterDevice {
         return Err(format!("USB node {} is not a character device", usb_node.display()).into());
+    }
+    let observed_major = major(stat.st_rdev);
+    if observed_major != LINUX_USB_DEVICE_MAJOR {
+        return Err(format!(
+            "USB node {} has character-device major {observed_major}; expected Linux usbfs major {LINUX_USB_DEVICE_MAJOR}",
+            usb_node.display()
+        )
+        .into());
     }
     Ok(file)
 }
@@ -188,7 +203,7 @@ pub fn read_single_configuration(
     Ok(bytes)
 }
 
-pub fn claim_interface(file: &File, interface: u32) -> Result<InterfaceClaim, Box<dyn Error>> {
+pub fn claim_interface(file: &File, interface: u32) -> Result<InterfaceClaim<'_>, Box<dyn Error>> {
     let mut claim = interface;
     ioctl_ptr(
         file.as_raw_fd(),
@@ -201,7 +216,7 @@ pub fn claim_interface(file: &File, interface: u32) -> Result<InterfaceClaim, Bo
         )
     })?;
     Ok(InterfaceClaim {
-        fd: file.as_raw_fd(),
+        fd: file.as_fd(),
         interface,
     })
 }
@@ -276,10 +291,17 @@ pub fn bulk_in_rx(file: &File, buffer: &mut [u8], timeout_ms: u32) -> std::io::R
         USBDEVFS_BULK,
         (&mut transfer as *mut UsbdevfsBulkTransfer).cast(),
     )?;
-    usize::try_from(transferred).map_err(|_| std::io::Error::other("negative usbfs bulk length"))
+    let count = usize::try_from(transferred)
+        .map_err(|_| std::io::Error::other("negative usbfs bulk length"))?;
+    if count > buffer.len() {
+        return Err(std::io::Error::other(
+            "usbfs bulk IN returned an impossible length",
+        ));
+    }
+    Ok(count)
 }
 
-pub fn ioctl_ptr(
+fn ioctl_ptr(
     fd: libc::c_int,
     request: libc::c_ulong,
     argument: *mut libc::c_void,
@@ -313,18 +335,19 @@ pub fn fresh_session_id(prefix: &str) -> Result<String, Box<dyn Error>> {
     Ok(format!("{prefix}-{hex}"))
 }
 
-pub struct InterfaceClaim {
-    fd: libc::c_int,
+pub struct InterfaceClaim<'a> {
+    fd: BorrowedFd<'a>,
     interface: u32,
 }
 
-impl Drop for InterfaceClaim {
+impl Drop for InterfaceClaim<'_> {
     fn drop(&mut self) {
         let mut interface = self.interface;
-        // SAFETY: best-effort release of the interface claimed by this fd.
+        // SAFETY: `self.fd` is a live BorrowedFd<'a> for the open usbfs handle;
+        // best-effort release of the claimed interface before the File closes.
         unsafe {
             libc::ioctl(
-                self.fd,
+                self.fd.as_raw_fd(),
                 USBDEVFS_RELEASEINTERFACE,
                 (&mut interface as *mut u32).cast::<libc::c_void>(),
             );

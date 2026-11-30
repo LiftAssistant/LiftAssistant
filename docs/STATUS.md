@@ -741,17 +741,20 @@ sharing low-level read-only `usbfs` and artifact-validation helpers without
 adding any crate dependency or touching `crates/liftassistant-lce/src/*`:
 
 - The field runner requires `--assurance software-rx-only`,
-  `--profile historical-9600-8n1`, an explicit `/dev/bus/usb/<bus>/<dev>`
-  character-device node (rejecting traversal/relative paths), a create-new
-  `--output`, and `--duration-seconds` in `1..=300`, rejecting duplicates of
-  every singleton argument. `--plan` performs zero hardware I/O, generates no
-  session ID, and creates no artifact.
-- Field execution validates `067b:23c3 / bcdDevice=0305` and exact `0x81 /
-  0x02(unused) / 0x83` topology, claims interface 0 without detaching or
-  resetting, requires existing `9600/8N1` line coding and HXN `NONE` flow
-  control (failing closed with **no `SET_LINE_CODING`** and **no configuration
-  repair**), and performs only bounded bulk-IN reads on `0x83`. Zero
-  control-OUT, bulk-OUT, modem-control, BREAK, reset, detach, baud-scan,
+  `--profile historical-9600-8n1`, an explicit numeric `/dev/bus/usb/<bus>/<dev>`
+  non-symlink character-device node (`O_NOFOLLOW | O_NOCTTY | O_CLOEXEC`,
+  `S_IFCHR`, Linux `USB_DEVICE_MAJOR=189`), a create-new `--output`, and
+  `--duration-seconds` in `1..=300`, rejecting duplicates of every singleton
+  argument. `--plan` performs zero hardware I/O, generates no session ID, and
+  creates no artifact.
+- Field execution validates `067b:23c3 / bcdDevice=0305` and exact single
+  interface 0 alt 0 + `0x81 / 0x02(unused) / 0x83` topology, claims interface 0
+  without detaching or resetting (with lifetime-bound release before close),
+  requires existing `9600/8N1` line coding and HXN `NONE` flow control (failing
+  closed with **no `SET_LINE_CODING`** and **no configuration repair**), and
+  starts the bounded duration clock and `CAPTURE_STARTED` only after preflight
+  succeeds to perform bounded bulk-IN reads on `0x83`. Zero control-OUT,
+  bulk-OUT, modem-control, BREAK, reset, detach, arbitrary-ioctl, baud-scan,
   discovery, reconnect, query, unlock, or active-fallback paths exist in the
   field runner.
 - Field artifacts record `origin=FIELD_EVIDENCE_CANDIDATE`,
@@ -761,20 +764,24 @@ adding any crate dependency or touching `crates/liftassistant-lce/src/*`:
   PL2303 tty driver is bound), `physical_passivity="false/unproven"`,
   `real_lce_compatibility="unproven"`, explicit inconclusive
   `outcome=PASSIVE_SILENT` on completed zero-byte duration, and canonical
-  sorted-key SHA-256 verified offline by `lce_pl2303_usb_artifact_inspect`.
+  sorted-key SHA-256 verified offline (rejecting non-regular files before open,
+  verifying SHA-256 before semantic checks, and rejecting forged limits or
+  control-character injection) by `lce_pl2303_usb_artifact_inspect`.
 
 Closing validation passes `cargo fmt --all -- --check`, warning-free locked
-workspace all-target Clippy on both active Rust 1.85.1 and Rust 1.97.1,
+workspace all-target Clippy on active Rust 1.85.1 plus warning-free locked
+`-p liftassistant-lce --all-targets` Clippy on Rust 1.97.1,
 `cargo check --workspace --all-targets --locked` on current toolchain and exact
 Rust 1.85.0 MSRV, `cargo build -p liftassistant-lce --examples --locked`,
 285 passing workspace tests (1 expected ignored soak child), 91 passing focused
 `liftassistant-lce` tests (51 unit, 9 passive tty/PTY, 14 PL2303 USBFS field/
 artifact/inspector, 2 typed-session PTY, 5 off-elevator example, 1 inspector
 CLI, 9 compile-fail no-TX API doc regressions), zero-I/O CLI `--plan` smokes,
-and valid/tampered offline inspector smokes. No real elevator, CPU561/XDB1, or
-field USB device was opened; no dependencies or Core/Engine/library transport
-surfaces changed. See [`docs/LCE_R3A_PL2303_USBFS.md`](LCE_R3A_PL2303_USBFS.md)
-and [`docs/LCE_R3A_SOFTWARE_RX_ONLY_FIELD_PATH.md`](LCE_R3A_SOFTWARE_RX_ONLY_FIELD_PATH.md).
+and valid/tampered/forged offline inspector smokes. No real elevator,
+CPU561/XDB1, or field USB device was opened; no dependencies or Core/Engine/
+library transport surfaces changed. See
+[`docs/LCE_R3A_PL2303_USBFS.md`](LCE_R3A_PL2303_USBFS.md) and
+[`docs/LCE_R3A_SOFTWARE_RX_ONLY_FIELD_PATH.md`](LCE_R3A_SOFTWARE_RX_ONLY_FIELD_PATH.md).
 
 **State:** `OFF-ELEVATOR PL2303GT VALIDATION ALREADY PASSED; ANDROID USBFS
 SOFTWARE-RX-ONLY FIELD RUNNER & OFFLINE INSPECTOR READY; REAL FIELD CAPTURE

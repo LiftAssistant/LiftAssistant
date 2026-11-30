@@ -32,21 +32,19 @@ mod linux {
         time::{Duration, Instant},
     };
 
-    use serde_json::json;
-
     use crate::{
         pl2303_usbfs::{
             ReservedOutput, USBDEVFS_CONTROL, UsbdevfsCtrlTransfer, bulk_in_rx, claim_interface,
-            fresh_session_id, ioctl_ptr, open_usbfs_character_device, read_device_descriptor,
+            fresh_session_id, open_usbfs_character_device, read_device_descriptor,
             read_pl2303_hxn_flow_control, read_pl2303_line_coding, read_single_configuration,
         },
         pl2303_usbfs_artifact::{
-            HISTORICAL_9600_8N1_PROFILE, MAX_DURATION_SECONDS, MAX_ENTRIES, MAX_ENTRY_BYTES,
-            MAX_RAW_BYTES, MAX_SERIALIZED_BYTES, OFF_ELEVATOR_ARTIFACT_FORMAT_VERSION,
+            FinalizedPl2303OffElevatorCapture, HISTORICAL_9600_8N1_PROFILE, MAX_DURATION_SECONDS,
+            MAX_ENTRIES, MAX_ENTRY_BYTES, MAX_RAW_BYTES, OFF_ELEVATOR_ARTIFACT_FORMAT_VERSION,
             OFF_ELEVATOR_ARTIFACT_PURPOSE, OFF_ELEVATOR_CONTEXT, PL2303_BULK_IN, PL2303_INTERFACE,
             PL2303_LINE_9600_8N1, Pl2303CaptureEndReason, Pl2303DeviceDescriptor,
             Pl2303OffElevatorCaptureBody, Pl2303RxEntry, UNPROVEN, UNPROVEN_FALSE,
-            USBFS_FD_ACCESS_VALUE, is_hxn_flow_control_none, micros, sha256_hex,
+            USBFS_FD_ACCESS_VALUE, is_hxn_flow_control_none, micros, sanitize_transfer_error,
             validate_pl2303gt_topology, validate_usb_node_path,
         },
     };
@@ -86,22 +84,14 @@ mod linux {
             "CAPTURE_STARTED duration={}s bulk_in=0x{PL2303_BULK_IN:02x} serial_payload_tx=false",
             args.duration_seconds
         );
-        let capture = acquire(&args)?;
-        let capture_bytes = serde_json::to_vec(&capture)?;
-        let envelope = json!({
-            "capture": capture,
-            "sha256": sha256_hex(&capture_bytes),
-        });
-        let encoded = serde_json::to_vec(&envelope)?;
-        if encoded.len() > MAX_SERIALIZED_BYTES {
-            return Err(format!("serialized capture too large: {} bytes", encoded.len()).into());
-        }
+        let capture = FinalizedPl2303OffElevatorCapture::finalize(acquire(&args)?)?;
+        let encoded = capture.to_json_bytes()?;
 
         output.file_mut().write_all(&encoded)?;
         output.file_mut().sync_all()?;
 
-        let end_reason = capture.end_reason;
-        let raw_bytes = capture.raw_bytes;
+        let end_reason = capture.body().end_reason;
+        let raw_bytes = capture.body().raw_bytes;
         let output_path = args.output.display().to_string();
 
         output.commit();
@@ -248,10 +238,10 @@ mod linux {
                 Ok(read) => {
                     if read > buffer.len() {
                         end_reason = Pl2303CaptureEndReason::TransferError;
-                        transfer_error = Some(format!(
+                        transfer_error = Some(sanitize_transfer_error(&format!(
                             "bulk IN returned {read} bytes exceeding {} byte buffer",
                             buffer.len()
-                        ));
+                        )));
                         break;
                     }
                     if entries.len() >= MAX_ENTRIES {
@@ -285,7 +275,7 @@ mod linux {
                 }
                 Err(error) => {
                     end_reason = Pl2303CaptureEndReason::TransferError;
-                    transfer_error = Some(error.to_string());
+                    transfer_error = Some(sanitize_transfer_error(&error.to_string()));
                     break;
                 }
             }
@@ -356,11 +346,17 @@ mod linux {
             timeout: 1000,
             data: PL2303_LINE_9600_8N1.as_ptr().cast_mut().cast(),
         };
-        let transferred = ioctl_ptr(
-            file.as_raw_fd(),
-            USBDEVFS_CONTROL,
-            (&mut transfer as *mut UsbdevfsCtrlTransfer).cast(),
-        )?;
+        // SAFETY: USBDEVFS_CONTROL and UsbdevfsCtrlTransfer mirror linux/usbdevice_fs.h.
+        let transferred = unsafe {
+            libc::ioctl(
+                file.as_raw_fd(),
+                USBDEVFS_CONTROL,
+                (&mut transfer as *mut UsbdevfsCtrlTransfer).cast::<libc::c_void>(),
+            )
+        };
+        if transferred < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
         if transferred != libc::c_int::from(length) {
             return Err(format!(
                 "usbfs SET_LINE_CODING transferred {transferred} bytes; expected {length}"

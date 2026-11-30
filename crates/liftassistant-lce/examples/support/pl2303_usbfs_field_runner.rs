@@ -16,7 +16,8 @@ use crate::{
         MAX_RAW_BYTES, PL2303_BULK_IN, PL2303_INTERFACE, PL2303_LINE_9600_8N1,
         Pl2303CaptureEndReason, Pl2303CaptureOutcome, Pl2303DeviceDescriptor,
         Pl2303FieldCaptureBody, Pl2303RxEntry, UNPROVEN, UNPROVEN_FALSE, USBFS_FD_ACCESS_VALUE,
-        is_hxn_flow_control_none, micros, validate_pl2303gt_topology, validate_usb_node_path,
+        is_hxn_flow_control_none, micros, sanitize_transfer_error, validate_pl2303gt_topology,
+        validate_usb_node_path,
     },
 };
 
@@ -42,8 +43,10 @@ pub fn run_with_arguments(
         LinuxPl2303ReadOnlyUsbfs::open,
         || fresh_session_id("r3a-pl2303-field"),
         |args, backend, session_id| {
-            let started = Instant::now();
-            acquire_with_backend(args, backend, session_id, || started.elapsed())
+            acquire_with_backend(args, backend, session_id, || {
+                let started = Instant::now();
+                move || started.elapsed()
+            })
         },
     )
 }
@@ -71,11 +74,6 @@ where
     let mut output = ReservedOutput::create(&args.output)?;
     let session_id = make_session_id()?;
     let mut backend = open_backend(&args.usb_node)?;
-
-    println!(
-        "CAPTURE_STARTED duration={}s bulk_in=0x{PL2303_BULK_IN:02x} software_rx_only=true usb_control_out=false serial_payload_tx=false",
-        args.duration_seconds
-    );
 
     let capture = acquire_fn(&args, &mut backend, session_id)?;
     let encoded = capture.to_json_bytes()?;
@@ -271,7 +269,7 @@ pub fn execution_banner(args: &FieldArgs) -> String {
             "PHYSICALLY_PASSIVE={unproven_false}\n",
             "REAL_LCE_COMPATIBLE={unproven}\n",
             "SOFTWARE_AUTHORIZES_FIELD_SESSION=false\n",
-            "real_hardware_opened: true"
+            "real_hardware_open_requested: true"
         ),
         origin = FIELD_ARTIFACT_ORIGIN,
         purpose = FIELD_ARTIFACT_PURPOSE,
@@ -286,14 +284,15 @@ pub fn execution_banner(args: &FieldArgs) -> String {
     )
 }
 
-pub fn acquire_with_backend<B, Clock>(
+pub fn acquire_with_backend<B, StartClock, Clock>(
     args: &FieldArgs,
     backend: &mut B,
     session_id: String,
-    mut elapsed_fn: Clock,
+    start_clock: StartClock,
 ) -> Result<FinalizedPl2303FieldCapture, Box<dyn Error>>
 where
     B: Pl2303ReadOnlyUsbfsBackend,
+    StartClock: FnOnce() -> Clock,
     Clock: FnMut() -> Duration,
 {
     let raw_descriptor = backend.read_device_descriptor()?;
@@ -323,6 +322,14 @@ where
         .into());
     }
 
+    // Start the bounded duration clock and report CAPTURE_STARTED only after all
+    // preflight identity, topology, claim, line-coding, and flow-control checks pass.
+    let mut elapsed_fn = start_clock();
+    println!(
+        "CAPTURE_STARTED duration={}s bulk_in=0x{PL2303_BULK_IN:02x} software_rx_only=true usb_control_out=false serial_payload_tx=false",
+        args.duration_seconds
+    );
+
     let requested = Duration::from_secs(u64::from(args.duration_seconds));
     let mut entries = Vec::<Pl2303RxEntry>::new();
     let mut raw_bytes = 0usize;
@@ -348,10 +355,10 @@ where
             Ok(read) => {
                 if read > buffer.len() {
                     end_reason = Pl2303CaptureEndReason::TransferError;
-                    transfer_error = Some(format!(
+                    transfer_error = Some(sanitize_transfer_error(&format!(
                         "bulk IN returned {read} bytes exceeding {} byte buffer",
                         buffer.len()
-                    ));
+                    )));
                     break;
                 }
                 if entries.len() >= MAX_ENTRIES {
@@ -384,7 +391,7 @@ where
             }
             Err(error) => {
                 end_reason = Pl2303CaptureEndReason::TransferError;
-                transfer_error = Some(error.to_string());
+                transfer_error = Some(sanitize_transfer_error(&error.to_string()));
                 break;
             }
         }
