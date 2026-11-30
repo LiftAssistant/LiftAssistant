@@ -173,8 +173,29 @@ request if needed, then performs only bulk-IN reads from endpoint `0x83`; it
 does not use bulk OUT, DTR/RTS, BREAK, device/endpoint reset, flow-control
 writes, terminal navigation, unlock, baud scanning, or elevator commands.
 `PHYSICALLY_PASSIVE` and real LCE compatibility remain unproven, and real
-controller use remains HUMAN-gated. See
-[`docs/LCE_R3A_PL2303_USBFS.md`](docs/LCE_R3A_PL2303_USBFS.md).
+controller use remains HUMAN-gated.
+
+For a separately HUMAN-approved Android/DroidSpaces R3A.1 field session, use
+the stricter dedicated software-RX-only field runner (which refuses
+`SET_LINE_CODING` and compiles zero USB control-OUT or bulk-OUT paths) and the
+portable offline artifact inspector:
+
+~~~bash
+cargo run -p liftassistant-lce \
+  --example lce_pl2303_usb_software_rx_field_capture --locked -- \
+  --plan \
+  --assurance software-rx-only \
+  --profile historical-9600-8n1 \
+  --usb-node /dev/bus/usb/001/002 \
+  --output /tmp/lce-r3a1-field-capture.json \
+  --duration-seconds 30
+
+cargo run -p liftassistant-lce \
+  --example lce_pl2303_usb_artifact_inspect --locked -- \
+  --input /tmp/lce-r3a1-field-capture.json
+~~~
+
+See [`docs/LCE_R3A_PL2303_USBFS.md`](docs/LCE_R3A_PL2303_USBFS.md).
 
 Run the internal observation-adapter validation profiles:
 

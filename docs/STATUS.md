@@ -1,6 +1,6 @@
 # Project status
 
-Updated: 2026-11-25
+Updated: 2026-11-30
 
 ## Current milestone
 
@@ -689,6 +689,97 @@ controller connection.
 **State:** `OFF-ELEVATOR PL2303GT USBFS ADAPTER/PLATFORM VALIDATION PASS —
 DB9 PHYSICAL RX PATH UNVALIDATED; CPU561/XDB1 FIELD USE HUMAN_PENDING / NOT
 AUTHORIZED.`
+
+### LCE-R3A evidence consolidation and Android USBFS software-RX-only field runner
+
+**SOFTWARE PREPARATION COMPLETE — REAL FIELD CAPTURE REMAINS HUMAN_PENDING /
+NOT AUTHORIZED.**
+
+The [authoritative XDB1 evidence record](LCE_R3A_XDB1_EVIDENCE.md) has been
+independently re-verified and consolidated without upgrading unproven claims:
+
+- KONE *LCEUIO Dongle User Manual* (`EDMS 884634en.A.2`, Global R & D / GSC,
+  `© 2006 KONE Corporation`, reviewed via public mirror) directly confirms the
+  LCE `6.X.X`+ 10,000-start UI lock, LCEUIO unlocking of both UI and CPU serial
+  port (`6.7.18`+), Port A D9 on LCECPU40/LCECPU561/LOPCB (via cable or direct
+  connector), Port B D9 for `LCETERM`, distinguishable LED communication/open/
+  error states, and 200-use tool lockout requiring re-initialization. The
+  unlock algorithm is not disclosed and remains unknown/out of scope.
+- KONE `AM-11.65.040-USK` (2022, KCM831 with KDM drive) directly confirms that
+  `XDB1` remained an active `Serial Port` resource on modern CPU561/KCM831
+  systems (requiring disconnect during MoGUI use and reconnection afterward),
+  without establishing pinout, baud rate, or protocol.
+- KONE wiring drawing `51217204E01` Issue C (E00 position `375`, page 13/13
+  and Connection 210 page 2.3) directly confirms `CPU (375)` `XDB1`, logical
+  `Tx / Rx / GND`, and the `2 / 3 / 5` conductor family on `LCECPU XDB1`
+  (independently corroborating the 2011 KONE CHN training material while keeping
+  the 2011 straight-through/crossing provenance distinct). Because no reviewed
+  OEM source explicitly labels `XDB1 pin 2 = CPU RX` and `XDB1 pin 3 = CPU TX`,
+  exact CPU561 pin-2/pin-3 directions remain **STRONGLY SUPPORTED /
+  HIGH-CONFIDENCE INFERENCE**.
+- Later KONE LCEUIO instruction `AS-10.22.030` establishes
+  `884633 — LCEUIO Reinitialisation Tool` as **OEM-REFERENCED** only; the
+  actual `884633` document/program/protocol was not found and remains
+  **UNKNOWN / OUT OF SCOPE**.
+- Prolific PL2303GT data sheet (`DS-23181001` Rev. 0.4) directly confirms the
+  built-in EIA/TIA-232F transceiver with 3 RS-232 drivers, 5 always-active
+  RS-232 receivers, full UART RS-232 pins, and HW/SW flow control, concretely
+  explaining why `SOFTWARE_RX_ONLY` does not imply `PHYSICALLY_PASSIVE` without
+  claiming unstated startup/lifecycle voltages.
+- Upstream `usb-serial-for-android` `ProlificSerialDriver` is documented as a
+  general-purpose full-duplex architectural prior (not portrayed as defective)
+  whose normal open/config/close operations (force-claim, FIFO purge/reset,
+  `SET_CONTROL_LINE_STATE`, flow-control writes, `SET_LINE_CODING`, DTR/RTS,
+  BREAK, bulk OUT) are deliberately omitted from LiftAssistant's custom Linux
+  `usbfs` field runner.
+
+The Android/DroidSpaces raw-USB path now cleanly separates the preserved
+off-elevator validator (`lce_pl2303_usb_rx_capture`) from a dedicated strict
+read-only field runner (`lce_pl2303_usb_software_rx_field_capture`) and a
+portable offline artifact inspector (`lce_pl2303_usb_artifact_inspect`),
+sharing low-level read-only `usbfs` and artifact-validation helpers without
+adding any crate dependency or touching `crates/liftassistant-lce/src/*`:
+
+- The field runner requires `--assurance software-rx-only`,
+  `--profile historical-9600-8n1`, an explicit `/dev/bus/usb/<bus>/<dev>`
+  character-device node (rejecting traversal/relative paths), a create-new
+  `--output`, and `--duration-seconds` in `1..=300`, rejecting duplicates of
+  every singleton argument. `--plan` performs zero hardware I/O, generates no
+  session ID, and creates no artifact.
+- Field execution validates `067b:23c3 / bcdDevice=0305` and exact `0x81 /
+  0x02(unused) / 0x83` topology, claims interface 0 without detaching or
+  resetting, requires existing `9600/8N1` line coding and HXN `NONE` flow
+  control (failing closed with **no `SET_LINE_CODING`** and **no configuration
+  repair**), and performs only bounded bulk-IN reads on `0x83`. Zero
+  control-OUT, bulk-OUT, modem-control, BREAK, reset, detach, baud-scan,
+  discovery, reconnect, query, unlock, or active-fallback paths exist in the
+  field runner.
+- Field artifacts record `origin=FIELD_EVIDENCE_CANDIDATE`,
+  `purpose=ANDROID_USBFS_SOFTWARE_RX_ONLY_FIELD_CAPTURE`, truthful raw-USB
+  assurance `kernel_usb_stack_side_effect_free="false/unproven"` (avoiding
+  mechanical copy of tty-specific `KERNEL_DRIVER_TX_FREE` where no kernel
+  PL2303 tty driver is bound), `physical_passivity="false/unproven"`,
+  `real_lce_compatibility="unproven"`, explicit inconclusive
+  `outcome=PASSIVE_SILENT` on completed zero-byte duration, and canonical
+  sorted-key SHA-256 verified offline by `lce_pl2303_usb_artifact_inspect`.
+
+Closing validation passes `cargo fmt --all -- --check`, warning-free locked
+workspace all-target Clippy on both active Rust 1.85.1 and Rust 1.97.1,
+`cargo check --workspace --all-targets --locked` on current toolchain and exact
+Rust 1.85.0 MSRV, `cargo build -p liftassistant-lce --examples --locked`,
+285 passing workspace tests (1 expected ignored soak child), 91 passing focused
+`liftassistant-lce` tests (51 unit, 9 passive tty/PTY, 14 PL2303 USBFS field/
+artifact/inspector, 2 typed-session PTY, 5 off-elevator example, 1 inspector
+CLI, 9 compile-fail no-TX API doc regressions), zero-I/O CLI `--plan` smokes,
+and valid/tampered offline inspector smokes. No real elevator, CPU561/XDB1, or
+field USB device was opened; no dependencies or Core/Engine/library transport
+surfaces changed. See [`docs/LCE_R3A_PL2303_USBFS.md`](LCE_R3A_PL2303_USBFS.md)
+and [`docs/LCE_R3A_SOFTWARE_RX_ONLY_FIELD_PATH.md`](LCE_R3A_SOFTWARE_RX_ONLY_FIELD_PATH.md).
+
+**State:** `OFF-ELEVATOR PL2303GT VALIDATION ALREADY PASSED; ANDROID USBFS
+SOFTWARE-RX-ONLY FIELD RUNNER & OFFLINE INSPECTOR READY; REAL FIELD CAPTURE
+LCE-R3A.1 HUMAN_PENDING / NOT AUTHORIZED; PHYSICALLY_PASSIVE=false/unproven;
+REAL_LCE_COMPATIBLE=unproven; CPU561_UNLOCK_STATE=unknown.`
 
 ### Operator Surface Foundation — Reconnect-safe Simulator ServeFloor Workflow
 
