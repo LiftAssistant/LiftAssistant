@@ -51,6 +51,13 @@ M3 turned the deterministic simulator and replay path into a small research labo
 
 The TUI is a composition/debugging client, not the architecture.
 
+## KONE MiniSpace research
+
+- **Maintenance and diagnostics** — [MiniSpace service research](docs/KONE_MINISPACE_SERVICE_RESEARCH.md)
+  covers the installed controller, applicable KONE tools and door operator.
+- **LiftAssistant API bridge** — [LCE integration roadmap](docs/ROADMAP.md#independent-lce-passive-evidence-track)
+  covers software acquisition, replay and observation mapping.
+
 ## Run the simulator
 
 Requires Rust stable (minimum 1.85) and a terminal at least 70 columns by 24 rows.

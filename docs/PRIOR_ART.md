@@ -342,6 +342,12 @@ Source repositories:
 - https://github.com/quikbot/open-rmf-adapters-quiksync
 - https://github.com/chart-sg/lift_kone_opccontroller
 
+## KONE MiniSpace service and diagnostics
+
+For local UI, tool selection, controller diagnostics and door operator
+questions, use the [MiniSpace service research record](KONE_MINISPACE_SERVICE_RESEARCH.md).
+The LCE sections below evaluate evidence for LiftAssistant integration.
+
 ## LCE legacy recorded/read-only compatibility
 
 Reviewed 2026-11-20 for the independent LCE-R0 research slice. The KONE-origin

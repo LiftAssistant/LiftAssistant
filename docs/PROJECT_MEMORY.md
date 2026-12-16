@@ -244,6 +244,21 @@ safe-resumption decision. These are software/simulation facts only; HIL,
 cross-host fencing, deployment security, real controllers and passenger
 equipment remain outside the evidence and authorization.
 
+## KONE MiniSpace research scope
+
+Keep two questions independent when resuming work:
+
+- **MiniSpace service and diagnostics** — which maintenance interface,
+  tool and procedure apply to the installed equipment? Resume from
+  [the service research record](KONE_MINISPACE_SERVICE_RESEARCH.md).
+- **LiftAssistant API bridge** — how can our software acquire and interpret
+  MiniSpace observations? Resume from the [LCE roadmap](ROADMAP.md#independent-lce-passive-evidence-track)
+  and [implementation status](STATUS.md#lce-r3a-evidence-consolidation-and-android-usbfs-software-rx-only-field-runner).
+
+Either track may cite the same source. Keep its scope intact. Adapter tests
+are independent of OEM procedure selection, and service-tool success alone
+cannot validate the bridge. Neither track grants authority to the other.
+
 ## LCE legacy recorded and offline transcript compatibility boundary
 
 LCE-R0 found enough public evidence for a conservative experimental recorded
