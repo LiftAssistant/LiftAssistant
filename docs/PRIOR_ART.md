@@ -582,6 +582,35 @@ to probe, unlock or diagnose a fault. The full claim/source matrix is in
 [`LCE_R3A_XDB1_EVIDENCE.md`](LCE_R3A_XDB1_EVIDENCE.md).
 
 
+### LCE-R3A monitoring evidence review (2026-12-16)
+
+The [XDB1 evidence matrix](LCE_R3A_XDB1_EVIDENCE.md) already covers drawing
+`51217204E01` issue C (Connection 210, sheet 2.3) and the MoGUI restriction.
+The [terminal corpus review](LCE_RAW_TERMINAL_COMPATIBILITY.md) covers the
+2013 KCM831 capture report. None identifies the actual peer on a particular
+XDB1 or supplies raw bytes from that installation.
+
+- **Third-party implementation.** [LKDS 6.1 Pro CM3](https://lkds.ru/firmware/archive/334/)
+  release 6.2.2 (2015-12-02) names LCECPU561 closed-channel communication
+  and separately lists session checksum validation. [LKDS 6](https://www.lkds.ru/firmware/archive/331/)
+  release 2.4.6 (2016-01-13) names CPU561 support. Its 2.5.2 release
+  (2018-09-13) describes polling and missing replies without naming the CPU
+  variant. These are gateway release notes. They establish neither encryption
+  nor a required handshake, polling policy or unsolicited stream on XDB1.
+- **Shared monitoring resource.** [EDNL Sense, PDF page 27](https://www.ednl.nl/wp-content/uploads/2025/07/Handleiding-EDNL-Sense-monitoringsmodule-v1.15.pdf#page=27)
+  documents loss of monitoring data during local display use on its LCE setup.
+  The [mirrored RS232 Dipper presentation](https://www.scribd.com/presentation/836500165/RS-232-DIPPER-PROCESS-INSTRUCTION-1)
+  (2025-03-07, slides 2 and 6) concerns KC210 communication on machine-room-less
+  installations with a MAP panel. It gives no switch procedure for a
+  MiniSpace with a machine room. A gateway in a cabinet does not establish its
+  wiring or whether monitoring is online.
+
+For a future review, distinguish the installed peer and existing monitoring
+status from the host adapter test. Keep unknowns explicit. The
+[field assurance contract](LCE_R3A_SOFTWARE_RX_ONLY_FIELD_PATH.md) still
+governs R3A.1. A completed silent interval remains inconclusive and never
+triggers an active fallback.
+
 ## M4 semantic-boundary audit findings — reported/current/desired state
 
 ### Reported state and desired intent must remain distinct
