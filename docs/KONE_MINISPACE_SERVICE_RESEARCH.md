@@ -30,6 +30,30 @@ remains archived.
 | Account for existing monitoring | Drawing `51217204E01` sheet 2.3 shows one Connection 210 configuration. The [monitoring references](PRIOR_ART.md#lce-r3a-monitoring-evidence-review-2026-12-16) cover other configurations too. | Match the installation drawing or documented cable endpoints to the actual monitoring path. Record monitoring availability separately from lift service. |
 | Investigate abrupt door acceleration or stopping | A controller door timer does not identify the operator's motion profile. The reported change after prior maintenance gives a timeline, not a confirmed cause. | Identify the door operator board, its firmware revision, applicable service instructions and previous maintenance changes independently of the CPU release. |
 
+## Evidence review for cabinet out-of-service control
+
+Use the [service evidence grades and reporting checklist](PRIOR_ART.md#evidence-for-minispace-service-questions)
+when resuming this investigation.
+
+**Question** — Can an existing cabinet control on the photographed lift
+produce the same out-of-service (OSS) behavior as the landing key?
+
+- **S — field observations (2026-12-16 review).** The maintainer reports that the landing key
+  suspended passenger service. A cabinet photo shows an LCE OPT board
+  marked `713154 H05`. These observations establish neither the active OSS
+  configuration nor the presence of a dedicated cabinet switch.
+- **C — comparison.** The [LCE parameter manual](https://pt.scribd.com/document/698226278/1-LCE-Parameter-Manual-EnG-08-2007)
+  (950438, 2007-08-31, pp. 53–55) distinguishes landing and option-board
+  requests. Return floor and door behavior can differ. Applicability to the
+  installed software remains unverified.
+
+**Unresolved.** No matched field report shows a cabinet control producing
+the same result on this installation. Look for the lift's as-built option
+schedule or commissioning record identifying the installed control, with
+a documented result covering passenger service, return floor and door
+behavior. Keep the two lifts separate. Passenger service status alone
+cannot establish safe isolation.
+
 ## Next evidence to review
 
 Start with existing commissioning records, menu photographs and maintenance

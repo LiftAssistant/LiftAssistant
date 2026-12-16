@@ -348,6 +348,46 @@ For local UI, tool selection, controller diagnostics and door operator
 questions, use the [MiniSpace service research record](KONE_MINISPACE_SERVICE_RESEARCH.md).
 The LCE sections below evaluate evidence for LiftAssistant integration.
 
+### Evidence for MiniSpace service questions
+
+Start with the existing service record, prior findings and available field
+records. State one unresolved question and what evidence could change the
+answer. Reopen a settled point only for new evidence, conflicting reports or
+a different hardware or software revision.
+
+Search by document number and revision, PCB marking, assembly number,
+software release and OEM feature code. Follow references into applicable
+service and training manuals, project handover drawings, specialist repair
+forums, field videos and archived technical sites. Try the terminology used
+by local technicians in Chinese and other relevant languages. Trace reposts
+to their origin and count copies of one account once.
+
+Grade **each claim** by what the source can establish. Public availability
+alone says nothing about the quality of the evidence.
+
+| Grade | Evidence | What it supports |
+| --- | --- | --- |
+| S | Direct observation on the target lift, original photo, log or measured result | Only what was visible or measured on that lift under the recorded conditions |
+| A | Applicable OEM instruction or drawing matched to equipment, region and revision | Documented design or supported procedure within that scope |
+| B | Firsthand technician report or recording with identifiable equipment, actions and outcome | What happened in that case, including failures |
+| C | Related model, different revision or comparable project | Comparison and hypotheses to check locally |
+| D | Unsourced claim, incomplete anecdote, repost or search snippet | Leads or secondary corroboration only |
+
+A drawing can establish a design. A field case requires an observed outcome.
+For safety-critical work, verify the applicable OEM instructions and site
+safety procedures independently of any reported success.
+
+For each update, record briefly:
+
+- **New finding** — what changed since the previous review and the grade of each claim.
+- **Source and case** — cite the original reference, revision and page or timestamp.
+  Include the equipment, software, tool, initial state, action and observed result
+  where available. Mark unknowns and distinguish proposals from completed work.
+- **Applicability** — compare with the target lift and include failures,
+  contradictory evidence and any remaining differences.
+- **Open question** — if unresolved, say so and name the smallest piece of
+  evidence that would settle it. More copies of the same claim add no progress.
+
 ## LCE legacy recorded/read-only compatibility
 
 Reviewed 2026-11-20 for the independent LCE-R0 research slice. The KONE-origin
