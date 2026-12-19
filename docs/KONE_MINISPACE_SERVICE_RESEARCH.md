@@ -53,6 +53,10 @@ belongs to a separate investigation. No causal link is established.
 | C | [KONE LCE pocket book TC05115W3-EN, B, 2011-11-15](https://pdfcoffee.com/carte-tehnician-parametrii-erori-setari-si-componente-lce-pdf-free.html) | Identifies the CPU561 reference as **933104 issue L**. Its group 4 table goes from `4-4` to `4-9`; it has no `4-7` or `4-8`. It lists `4-10`, `4-11`, `4-12`, and UI version 8.35. This proves that `4-8` is not stable across CPU561-era menu revisions, but does not describe the 2020 software. |
 | C | [KONE parameter manual 950438, menu 5-3](https://www.scribd.com/document/698226278/1-LCE-Parameter-Manual-EnG-08-2007) | Defines historical `Prot` values after 10,000 starts: 1 for LCEVOI, 2 for LCEADJ and 3 for LCEKNX access. Thus `Prot=3` is an interface/access requirement, not merely a generic “permission level.” This manual is for the older LCE menu lineage and does not by itself define CPU561 UI 9.30 behavior. The exact `MT-prot` semantics remain unlocated. |
 | D | [Chinese workbook, display group 4, rows 7–12](https://www.renrendoc.com/paper/466804223.html) | Lists `4-8` as a persistent six-digit brake-test counter and `4-12` as UI 9.30. It is a 2025 personal upload with no document number or revision. It uses `813140 6.0.4` as the CPU software example; a [KONE LCE compatibility table](https://gf-ascenseurs-documentations-29.webself.net/file/si598832/download/lce%20pocket-fi9017543.pdf#page=4) maps 813140 to LCECPU40. This does not prove the workbook excludes CPU561, but prevents treating it as 933104 without another source. |
+| C | [KONE AS-10.22.028 C, 2015-07-22, §§6.3–6.7](https://www.scribd.com/document/977669458/AS-10-22-028-en-C-2-main) | Separates normal elevator software from the CPU561 SD-card programmer. With an SD card and programmer application, the display enters named states such as `INFO`, `SAVE`, `LOAD`, `UPDA` and `SHAF`, with a documented LED pattern. The site's numeric `4 → 5` cycle is not this programmer UI. The same instruction names `LCE_ROW.mem` for MiniSpace Europe/Asia but gives no installed release. |
+| C | [KONE LCE CPU fault 250/251 recovery instruction, 2020, §4](https://www.kone.co.nz/Images/OM-Fault%20250%20251%20Recovery%20Instructions_tcm47-118266.pdf#page=2) | Before an NVRAM reset, the technician is told to record parameter groups `1`, `3`, `5`, `7` and `8`, and the procedure explicitly refers to LCECPU561. This is not an exhaustive main-menu inventory—it omits display group 4 and the fault log—but it proves that the intended unrestricted maintenance session is not intrinsically limited to groups 4 and 5. It does not document the precondition or visual signature of an unlocked UI. |
+| C | [KONE KDM installation instruction AM-11.65.042 K, 2016-08-12, §12.6.3](https://file.globalso.com/file_manage/4720/20251021/kdm-drive-system-for-kone-monospace-installation-instruction_kone-cm-am-11-65-042_20160812-2025-0021_en.pdf#page=133) and [KDM parameter-list extract](https://www.scribd.com/document/731520209/Monospace-500-Eznav-Am-01-01-439-Usk-1) | Establishes a real automatic brake-test mechanism: DCBG 2.32 or later can run it every 3–10 minutes for the test, diagnostic 126 subcode 6023 is a pass and 2071/2072 are failures; KDM real-time signal 75 is an automatic-brake-test counter. This makes a brake-test count technically plausible on a late LCE/KDM installation, but neither source maps it to CPU561 menu `4-8`. |
+| D | [Chinese CPU561 SD-card guide](https://www.scribd.com/document/777716390/SD%E5%8D%A1%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E4%B9%A6-2024-09-13-02-06-12) | Gives `933102 ROW 8.2.4` as one software-file example and distinguishes ROW, NA and NC images. It is a later third-party upload, not a controlled release list. It is useful only to prevent conflating the **933104 menu document** with an example **933102 application-software drawing**; it does not identify the 2020 site's release. |
 | C | [KONE AS-10.22.030, §1, p. 3](https://www.scribd.com/document/906148973/AS-10-22-030-main-en-1) and [LCEUIO manual](https://www.manualslib.com/manual/4330040/Kone-Lceuio-Dongle.html?page=3) | Confirm UI locking after 10,000 starts for covered LCE 6.x.x and later software and include LCECPU561 in the interface-opening tool scope. Neither source states which menus remain visible when locked. |
 | B | [VatorTrader technician report, 2024-03-06](https://www.vatortrader.com/forums/ubbthreads.php?Board=1&main=6501&type=thread&ubb=printthread) | Reports that a KONE CPU showing only menus `5` and `7` is locked and asks for CPU version before choosing UIO or KNX. It is a firsthand technician statement, but the CPU and software were not identified and the menu signature differs from this site. |
 | C | [OTIS technical circular CT-063, 2010-03](https://pdfcoffee.com/desbloqueo-kone-2-pdf-free.html) | Describes a MiniSpace after 10,000 trips as unable to interact with the programming/status menus. It is a third-party technical circular and shows another lock presentation, not the observed `4 → 5` cycle. |
@@ -72,28 +76,49 @@ belongs to a separate investigation. No causal link is established.
 - **The blank value field is not a brake result.** It does not establish a
   zero count, an active brake test, a brake fault or even that this CPU561
   revision assigns the brake counter to `4-8`.
+- **The SD-card programmer state is excluded by display form.** The documented
+  CPU561 programmer uses named states such as `INFO`, `SAVE`, `LOAD` and
+  `UPDA`, not the normal numeric `4 → 5` cycle.
+- **“CPU561 normally has only 4 and 5” is contradicted.** KONE's 2020
+  CPU561 recovery instruction requires access to parameter groups `1`, `3`,
+  `5`, `7` and `8` before reset. That source does not say how the UI was
+  opened, so it supports restriction but does not identify the restricting
+  mechanism.
+- **The existence of automatic brake testing does not prove the `4-8`
+  mapping.** The KDM instruction and parameter list establish the mechanism,
+  diagnostic and drive-side counter; the only recovered source assigning that
+  count to LCE `4-8` remains the unversioned UI 9.30 workbook.
 
-**Working interpretation.** The leading family of explanations is now a
-software-specific restricted UI state: access lock, authorization state,
-project build or an additional eligibility/visibility rule not printed in
-the generic table. No member of that family is proved. The displayed
-`4-8` is useful as a version/access fingerprint, but its brake-counter
-meaning remains provisional until a matching 933104 revision or same-release
-CPU561 case is found.
+**Working interpretation.** The evidence now favors a **restricted normal
+UI session**, not an SD-card/bootloader screen and not a normal CPU561 menu
+design. The remaining mechanisms are access lock, authorization state,
+project-specific build or an additional eligibility/visibility rule not
+printed in the generic table. The 10,000-start lock is the strongest
+documented mechanism in that family, but its exact presentation still does
+not match the recovered cases. No member of the family is proved. The
+displayed `4-8` is useful as a version/access fingerprint. Its brake-counter
+meaning is technically plausible because KDM has automatic brake testing and
+a counter, but remains provisional until a matching 933104 revision or
+same-release CPU561 case is found.
 
 **Next discriminating evidence.**
 
 1. Recover 933104 later than issue L, especially the revision matched to the
    installed CPU release, and record its header, UI version and group 4 rows.
-2. Find a CPU561 before/after access record that captures the complete main
-   menu cycle and group 4 sequence, not merely a claim that the board was
-   unlocked.
+2. Find a CPU561 **before/after LCEUIO access** record that captures the whole
+   main-menu cycle and the first group-4 item. A match of locked
+   `4 → 5 / 4-8 blank` and unlocked `E, 1, 3, 4, 5, 6, 7, 8` would directly
+   settle the access-lock hypothesis.
 3. Identify the source document behind the UI 9.30 workbook. A document
    number of 933104 would support CPU561 applicability; 813131 or a CPU40
    software header would make it only a cross-model comparison.
-4. Obtain the CPU software identity and UI revision through an already
-   supported read-only record or service report. Do not infer them from the
-   board model or the `4-8` display.
+4. Obtain the complete CPU software string and UI revision from a previous
+   service report, backup label or already-supported read-only record. Keep
+   three identifiers separate: CPU561 board assembly, 933104 menu-document
+   revision and application-software drawing/release.
+5. If another untouched CPU561 at the same project exists, record only the
+   non-invasive menu cycle and display pattern for comparison; do not assume
+   that the two cars have identical software or access state.
 
 Until those items are available, record the site state as **restricted menu,
 cause unknown**. Do not use it as authorization for a connection, unlock,
