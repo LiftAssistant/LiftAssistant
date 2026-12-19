@@ -57,6 +57,7 @@ belongs to a separate investigation. No causal link is established.
 | C | [KONE LCE CPU fault 250/251 recovery instruction, 2020, §4](https://www.kone.co.nz/Images/OM-Fault%20250%20251%20Recovery%20Instructions_tcm47-118266.pdf#page=2) | Before an NVRAM reset, the technician is told to record parameter groups `1`, `3`, `5`, `7` and `8`, and the procedure explicitly refers to LCECPU561. This is not an exhaustive main-menu inventory—it omits display group 4 and the fault log—but it proves that the intended unrestricted maintenance session is not intrinsically limited to groups 4 and 5. It does not document the precondition or visual signature of an unlocked UI. |
 | C | [KONE KDM installation instruction AM-11.65.042 K, 2016-08-12, §12.6.3](https://file.globalso.com/file_manage/4720/20251021/kdm-drive-system-for-kone-monospace-installation-instruction_kone-cm-am-11-65-042_20160812-2025-0021_en.pdf#page=133) and [KDM parameter-list extract](https://www.scribd.com/document/731520209/Monospace-500-Eznav-Am-01-01-439-Usk-1) | Establishes a real automatic brake-test mechanism: DCBG 2.32 or later can run it every 3–10 minutes for the test, diagnostic 126 subcode 6023 is a pass and 2071/2072 are failures; KDM real-time signal 75 is an automatic-brake-test counter. This makes a brake-test count technically plausible on a late LCE/KDM installation, but neither source maps it to CPU561 menu `4-8`. |
 | D | [Chinese CPU561 SD-card guide](https://www.scribd.com/document/777716390/SD%E5%8D%A1%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E4%B9%A6-2024-09-13-02-06-12) | Gives `933102 ROW 8.2.4` as one software-file example and distinguishes ROW, NA and NC images. It is a later third-party upload, not a controlled release list. It is useful only to prevent conflating the **933104 menu document** with an example **933102 application-software drawing**; it does not identify the 2020 site's release. |
+| B | [LKDS KONE interface firmware archive, version 6.2.2, 2015-12-02](https://lkds.ru/firmware/archive/334/) | A third-party controller/interface implementer's changelog explicitly lists KONE unlock-key calculation, full CPU561 communication over a closed channel, session-integrity checking with a checksum and an SVT debug-menu command over that channel. This is implementation evidence that CPU561 access can involve a session-level protocol state beyond printed `Prot / MT-prot` columns. It does not identify the cabinet UI's locked-menu signature and does not establish compatibility with the site's software. |
 | C | [KONE AS-10.22.030, §1, p. 3](https://www.scribd.com/document/906148973/AS-10-22-030-main-en-1) and [LCEUIO manual](https://www.manualslib.com/manual/4330040/Kone-Lceuio-Dongle.html?page=3) | Confirm UI locking after 10,000 starts for covered LCE 6.x.x and later software and include LCECPU561 in the interface-opening tool scope. Neither source states which menus remain visible when locked. |
 | B | [VatorTrader technician report, 2024-03-06](https://www.vatortrader.com/forums/ubbthreads.php?Board=1&main=6501&type=thread&ubb=printthread) | Reports that a KONE CPU showing only menus `5` and `7` is locked and asks for CPU version before choosing UIO or KNX. It is a firsthand technician statement, but the CPU and software were not identified and the menu signature differs from this site. |
 | C | [OTIS technical circular CT-063, 2010-03](https://pdfcoffee.com/desbloqueo-kone-2-pdf-free.html) | Describes a MiniSpace after 10,000 trips as unable to interact with the programming/status menus. It is a third-party technical circular and shows another lock presentation, not the observed `4 → 5` cycle. |
@@ -91,11 +92,13 @@ belongs to a separate investigation. No causal link is established.
 
 **Working interpretation.** The evidence now favors a **restricted normal
 UI session**, not an SD-card/bootloader screen and not a normal CPU561 menu
-design. The remaining mechanisms are access lock, authorization state,
+design. The remaining mechanisms are access lock, authorization/session state,
 project-specific build or an additional eligibility/visibility rule not
-printed in the generic table. The 10,000-start lock is the strongest
-documented mechanism in that family, but its exact presentation still does
-not match the recovered cases. No member of the family is proved. The
+printed in the generic table. A real third-party CPU561 implementation
+confirms unlock-key and session handling on the closed communication channel,
+but does not map that state to cabinet-menu visibility. The 10,000-start lock
+is the strongest documented mechanism in that family, but its exact
+presentation still does not match the recovered cases. No member of the family is proved. The
 displayed `4-8` is useful as a version/access fingerprint. Its brake-counter
 meaning is technically plausible because KDM has automatic brake testing and
 a counter, but remains provisional until a matching 933104 revision or
