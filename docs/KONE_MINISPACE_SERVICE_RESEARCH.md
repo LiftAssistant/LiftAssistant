@@ -32,10 +32,11 @@ remains archived.
 
 ## CPU561 menu visibility and 4-8
 
-**2026-12-19 review · cause unresolved.** Which CPU561 software and access
-state, if any, exposes only menus `4` and `5` and only item `4-8` within
-group 4? The earlier table's omission of `4-8` cannot establish that the
-item is invalid or that the digit represents the floor.
+**2026-12-19 second review · cause unresolved.** Which CPU561 software and
+access state, if any, exposes only menus `4` and `5` and only item `4-8`
+within group 4? The review now separates the installed CPU561 from later
+generic LCE / CPU40 menu tables. A matching revision of CPU561 document
+933104 has not been recovered.
 
 **S — maintainer report, available lift.** MENU cycled through `4`, `5`
 and the floor display. One SELECT/ACCEPT at `4` left a steady `4` in the
@@ -46,27 +47,57 @@ and steady `4-8` are reported observations. No counter value, CPU release,
 UI revision or access state was read. The other lift's `F1 0126` report
 belongs to a separate investigation. No causal link is established.
 
-| Grade | Source and locator | What it explains and what remains open |
+| Grade | Source and locator | New finding and limit |
 | --- | --- | --- |
-| C | [KONE SO-10.60.005, K.1, LCE interface references](https://www.scribd.com/document/1077680547/SO-10-60-005-en-K-1-1-electrificacionMINISPACE) | The index assigns **933104** to LCECPU561 and **813131** to LCECPU40. The applicable revision of 933104 still needs to be matched to the installed release. |
-| D | [Chinese workbook, display group 4, rows 7–12](https://www.renrendoc.com/paper/466804223.html) | The repost lists `4-8` as 抱闸测试次数, a persistent six-digit scrolling brake-test **count**. It lists CPU software at `4-10` and UI table version at `4-12`. The example `9.30` belongs to the workbook. Its relationship to 933104 is unverified. |
-| C | [Otis A-XX-5-5, rev. 0, Sep 2005, p. 2](https://pdfcoffee.com/kone-lce-21-opis-ang-pdf-free.html) | On LCE 2.1 MAP, MENU and the arrows cycle through available menus and submenus respectively. A single visible submenu could explain unchanged digits. This comparison cannot establish the CPU561 list. |
-| C | [KONE AS-10.22.030, §1, p. 3](https://www.scribd.com/document/906148973/AS-10-22-030-main-en-1) | Documents UI locking after 10,000 starts for covered LCE software 6.x.x and later. It does not identify this display sequence as a lock indication. |
-| D | [Chinese service article, system identification](https://www.lift158.com/encyclopedia/4026.jhtml) | The account describes CPU40–V3F25 and much broader button restrictions. It cannot confirm this CPU561 symptom. |
+| C | [KONE SO-10.60.005, K.1, LCE interface references](https://www.scribd.com/document/1077680547/SO-10-60-005-en-K-1-1-electrificacionMINISPACE) | Assigns **933104** to LCECPU561 and **813131** to LCECPU40. A 2022 KONE commissioning instruction still lists 933104 for CPU561, but does not publish the menu table. |
+| C | [KONE LCE pocket book TC05115W3-EN, B, 2011-11-15](https://pdfcoffee.com/carte-tehnician-parametrii-erori-setari-si-componente-lce-pdf-free.html) | Identifies the CPU561 reference as **933104 issue L**. Its group 4 table goes from `4-4` to `4-9`; it has no `4-7` or `4-8`. It lists `4-10`, `4-11`, `4-12`, and UI version 8.35. This proves that `4-8` is not stable across CPU561-era menu revisions, but does not describe the 2020 software. |
+| C | [KONE parameter manual 950438, menu 5-3](https://www.scribd.com/document/698226278/1-LCE-Parameter-Manual-EnG-08-2007) | Defines historical `Prot` values after 10,000 starts: 1 for LCEVOI, 2 for LCEADJ and 3 for LCEKNX access. Thus `Prot=3` is an interface/access requirement, not merely a generic “permission level.” This manual is for the older LCE menu lineage and does not by itself define CPU561 UI 9.30 behavior. The exact `MT-prot` semantics remain unlocated. |
+| D | [Chinese workbook, display group 4, rows 7–12](https://www.renrendoc.com/paper/466804223.html) | Lists `4-8` as a persistent six-digit brake-test counter and `4-12` as UI 9.30. It is a 2025 personal upload with no document number or revision. It uses `813140 6.0.4` as the CPU software example; a [KONE LCE compatibility table](https://gf-ascenseurs-documentations-29.webself.net/file/si598832/download/lce%20pocket-fi9017543.pdf#page=4) maps 813140 to LCECPU40. This does not prove the workbook excludes CPU561, but prevents treating it as 933104 without another source. |
+| C | [KONE AS-10.22.030, §1, p. 3](https://www.scribd.com/document/906148973/AS-10-22-030-main-en-1) and [LCEUIO manual](https://www.manualslib.com/manual/4330040/Kone-Lceuio-Dongle.html?page=3) | Confirm UI locking after 10,000 starts for covered LCE 6.x.x and later software and include LCECPU561 in the interface-opening tool scope. Neither source states which menus remain visible when locked. |
+| B | [VatorTrader technician report, 2024-03-06](https://www.vatortrader.com/forums/ubbthreads.php?Board=1&main=6501&type=thread&ubb=printthread) | Reports that a KONE CPU showing only menus `5` and `7` is locked and asks for CPU version before choosing UIO or KNX. It is a firsthand technician statement, but the CPU and software were not identified and the menu signature differs from this site. |
+| C | [OTIS technical circular CT-063, 2010-03](https://pdfcoffee.com/desbloqueo-kone-2-pdf-free.html) | Describes a MiniSpace after 10,000 trips as unable to interact with the programming/status menus. It is a third-party technical circular and shows another lock presentation, not the observed `4 → 5` cycle. |
+| D | [Bilibili “LCE主板解锁” clip](https://www.bilibili.com/video/BV1eW4y1a7wi/) | The 15-second clip is a static unlocking advertisement/instruction image. It contains no before/after menu recording and cannot support a `4-8` lock signature. |
 
-**Working interpretation.** Check access-dependent visibility and software
-configuration first. An arrow fault alone would leave the short MENU cycle
-unexplained. The workbook gives `4-7`, `4-8`, `4-9`, `4-10` and `4-12` the
-same `Prot / MT-prot` pair (`3 / 5`). Filtering solely by that pair cannot
-single out `4-8`. Other eligibility conditions may apply. The blank value
-field does not establish a zero count, an active brake test or a brake fault.
+**What this review excludes.**
 
-**Next evidence.** No matched CPU561 case was found in this review. Seek
-the visibility rules in the relevant revision of 933104 and an independent
-case recording both the main menu cycle and the group 4 sequence. Compare
-existing service reports or recordings for the same board and software
-under documented access states. Record which entries appear in each state.
-Until then, keep the count mapping provisional and the lock hypothesis open.
+- **Simple protection-level filtering is insufficient.** In the UI 9.30
+  workbook, `4-7`, `4-8`, `4-9`, `4-10` and `4-12` all have
+  `Prot / MT-prot = 3 / 5`. A rule using only those two columns would not
+  retain `4-8` while hiding the others.
+- **An arrow-key fault is insufficient.** It could explain an unchanged
+  submenu but not why MENU itself exposes only groups `4` and `5`.
+- **The 10,000-start lock is not yet a matched signature.** It is real, and
+  the short menu range makes a restricted state plausible, but the recovered
+  cases show no interaction or `5 / 7`, not `4 / 5` plus `4-8`.
+- **The blank value field is not a brake result.** It does not establish a
+  zero count, an active brake test, a brake fault or even that this CPU561
+  revision assigns the brake counter to `4-8`.
+
+**Working interpretation.** The leading family of explanations is now a
+software-specific restricted UI state: access lock, authorization state,
+project build or an additional eligibility/visibility rule not printed in
+the generic table. No member of that family is proved. The displayed
+`4-8` is useful as a version/access fingerprint, but its brake-counter
+meaning remains provisional until a matching 933104 revision or same-release
+CPU561 case is found.
+
+**Next discriminating evidence.**
+
+1. Recover 933104 later than issue L, especially the revision matched to the
+   installed CPU release, and record its header, UI version and group 4 rows.
+2. Find a CPU561 before/after access record that captures the complete main
+   menu cycle and group 4 sequence, not merely a claim that the board was
+   unlocked.
+3. Identify the source document behind the UI 9.30 workbook. A document
+   number of 933104 would support CPU561 applicability; 813131 or a CPU40
+   software header would make it only a cross-model comparison.
+4. Obtain the CPU software identity and UI revision through an already
+   supported read-only record or service report. Do not infer them from the
+   board model or the `4-8` display.
+
+Until those items are available, record the site state as **restricted menu,
+cause unknown**. Do not use it as authorization for a connection, unlock,
+reset, parameter edit or running test.
 
 ## Evidence review for cabinet out-of-service control
 
