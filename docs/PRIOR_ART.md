@@ -459,6 +459,85 @@ Official primary sources reviewed:
 - https://developer.ea.tkelevator.com/
 - https://mitsubishielevator.com/products/solutions-services/readyconnect
 
+## Cross-brand Monarch modernization evidence
+
+Reviewed 2026-12-21 after the CPU561 field investigation exposed the practical
+risk of an intact elevator becoming difficult to maintain when OEM tooling,
+authorization, or replacement electronics are unavailable.
+
+This is not just a generic claim that a universal controller could be adapted.
+Inovance's official *Monarch Modernization Solution* lists the elevator models
+it says have already been modernized:
+
+- Mitsubishi SP-VV/SP-VF/GPS-CR/GPS-I/II/III/HOPE-I/II/KPM/SG-VF;
+- Hitachi GVF/GVF-II/GVF-III/YPVF/HGP/NPX/UAX/NPM;
+- Toshiba CV55/CV60/CV100/CV150/CV160/CV180/CV190/CV320/CV330;
+- Otis TOEC30/TOEC40/TOEC60/SPEC90/SKY/STAR/GEN2/5000/3100/3200;
+- KONE MonoSpace and MiniSpace;
+- Schindler MB-DS/300P/300C-MMR; and
+- ThyssenKrupp TE-E/TE-HP/TE-GL1.
+
+Evidence grade: **A for the existence and technical scope of Inovance's
+published solution; B for the claim that every listed model has a completed
+field installation**, because the model matrix is still a supplier publication
+and does not name every site or acceptance record.
+
+The same primary document contains several concrete engineering configurations:
+
+1. **KONE MX10 disc machine:** retain the 1.75 m/s, 800 kg, 10.1 kW MX10
+   traction machine; use a NICE-CW1 cabinet, dedicated PG-D1 software,
+   HT-BMQ-MX modernization encoder and a dedicated optical Z-signal assembly.
+   The COP, hall calls, car-top inspection box and pit box are replaced.
+2. **Otis GEN2 high-voltage steel-belt machine:** retain the 513 V DAA20220AJ
+   machine and use a customized NICE9000 cabinet with controllable rectification
+   to raise the DC bus from the 380 V supply. The operating and call equipment is
+   replaced.
+3. **Toshiba CV60 low-voltage machine:** retain the 170 V TM40 machine and size
+   the integrated controller above the motor power. The document says the same
+   method applies to early Mitsubishi and Hitachi low-voltage machines.
+4. **Schindler 3300AP steel-belt machine:** a complete NICE-CW1/COP/HOP/car-top/
+   pit package is specified around the retained FMB130-4B512 machine.
+5. **Drive-only route:** the ME320 is documented as a replacement drive while
+   the original controller remains. Listed compatibility includes ThyssenKrupp
+   MC1/MC2 and an explicit Xizi Otis SIEI-drive case.
+
+An independent owner-side procurement record provides a useful cross-check.
+Harbin Pharmaceutical Group's 2023 tender specifies two Shanghai Mitsubishi
+freight elevators whose traction machines and doors are repaired and retained,
+while the VVVF control cabinets, COPs, hall calls, car-top/pit boxes, encoder,
+shaft wiring, travelling cables, sensors, door motors/inverters and light
+curtains are replaced. The controller/COP/HOP/car-top/pit equipment is expressly
+specified as Monarch. This is **A-grade evidence of a real, named modernization
+procurement scope**, but not proof of final acceptance: the published page says
+the tender ended and requires payment after successful operation acceptance; it
+does not publish the acceptance certificate.
+
+Therefore keep four routes distinct:
+
+| Route | Retained | Replaced | Meaning for LiftAssistant |
+|---|---|---|---|
+| Full electrical transplant | shaft, car, rails, counterweight, often machine and doors | controller, COP/HOP, car-top/pit I/O, cables and sensors | the usual meaning of “old big-brand elevator converted to Monarch” |
+| Drive replacement | OEM controller and machine | obsolete inverter/drive | preserves more OEM logic and interfaces |
+| Broad modernization | viable mechanical structure only | electrical system and selected machine/door components | approaches a new electrical elevator inside the old shaft |
+| OEM-custom Monarch platform | brand-new elevator platform | not a retrofit | proves supplier acceptance, not an old-elevator conversion |
+
+These sources support treating an open, replaceable controller ecosystem as a
+credible late-life fallback for KONE LCE equipment. They do **not** justify
+prematurely converting the 2020 MiniSpace under investigation: its present
+F1/0126 and restricted local menu still require diagnosis. Conversion becomes
+rational only after comparing restoration cost, access/tooling availability,
+remaining mechanical life, regulatory scope, and the engineering burden of
+recreating all safety and landing interfaces.
+
+Primary sources:
+
+- Inovance, *Monarch Modernization Solution*, document
+  19120024-CY_A01:
+  https://portal-file.inovance.com/owfile/ProdDoc/CY/19120024-CY/A01/19120024-CY_A01%E3%80%8AMonarch%20Modernization%20Solution%E3%80%8B-EN-20210713.pdf
+- Harbin Pharmaceutical Group, “中药二厂货梯改造维修采购公开招议标公告”,
+  2023-12-27:
+  https://www.hayao.com/hezuo/info/3154
+
 ## LCE legacy recorded/read-only compatibility
 
 Reviewed 2026-11-20 for the independent LCE-R0 research slice. The KONE-origin
