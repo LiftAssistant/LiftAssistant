@@ -388,6 +388,77 @@ For each update, record briefly:
 - **Open question** — if unresolved, say so and name the smallest piece of
   evidence that would settle it. More copies of the same claim add no progress.
 
+## Vendor and controller openness comparison (2026-12-20)
+
+This comparison separates two meanings that must not be collapsed:
+
+1. **Building-integration openness** — a documented BMS, robot or cloud interface
+   can expose calls and high-level status.
+2. **Controller/service openness** — a maintainer can obtain applicable manuals,
+   inspect local diagnostics and use a documented or standardized local interface
+   without depending on the original manufacturer's cloud account.
+
+A vendor can score well on the first and poorly on the second. A visible
+Ethernet, serial or CAN connector is not evidence of usable access; the required
+protocol, credentials, subscription, tool and controller/software applicability
+must also be established.
+
+| Platform family | Building-integration evidence | Controller/service evidence | Current research assessment |
+| --- | --- | --- | --- |
+| NEW LIFT FST-2XT / FST-2XTs | Ethernet, serial/modem and monitoring interfaces are documented | Public installation/commissioning manual documents USB, RS-232 pinout, CANopen Lift (CiA 417), Ethernet, microSD logging and controller menus | **Strong research candidate.** Public hardware and commissioning detail is unusually complete. Confirm the installed option set and tool/password boundary before assuming write access. |
+| Schmersal Böhnke + Partner bp408 | Ethernet and WinMOS monitoring/remote menu support | Two CiA 417 CANopen Lift buses, USB, Ethernet, RS-485 DCP and RS-232 gateways are documented; commissioning material describes CAN device inspection and optional USB-CAN/CANwizard use | **Strongest verified open-maintenance candidate in this review.** Standardized buses and public commissioning material reduce vendor lock-in, but safety-critical writes still require the applicable procedure and authority. |
+| Inovance/Monarch NICE3000new | Modbus and IoT are advertised for monitoring/building use | Official public product material lists downloadable user, function, installation and commissioning guides plus PC host software, operator panel and mobile-app commissioning | **Best realistic China-market candidate found so far.** The next gate is to verify the exact model's public Modbus object/register coverage and whether the required host software is obtainable without a vendor account. |
+| Shanghai STEP AS380 / AS380S | No general public building API was established in this pass | Official product pages publish full operating manuals and identify full-CAN serial architecture | **Good practical candidate for manual/menu research.** CAN wiring alone is not an open application protocol; passive decoding and third-party tooling remain unverified. |
+| Shenyang Bluelight BL2000 ecosystem | Cloud and group-control products exist | The manufacturer maintains a large public download library with group-controller, board and interface manuals; board documents expose CAN wiring and settings | **Good practical candidate for component-level research.** Public documentation is materially better than the large OEM service layer, but no standardized controller-wide protocol was established. |
+| Arkel ARCODE | CAN-connected remote/hand terminal and IoT products are offered | Official material documents CANbus commissioning, system-wide handheld access, test menu and parameter backup/update | **Promising independent-controller candidate.** The current public evidence does not establish an open object dictionary or unrestricted tool access. |
+| Schindler CoLab | Public developer portal advertises cloud and on-site APIs, including Transit Management and on-site BACnet packages | No public controller commissioning/service interface was established | **High integration openness, low proven service openness.** Suitable when an owner purchases the integration package, not as evidence that the controller is open. |
+| Otis Integrated Dispatch / Otis ONE | Official cloud or on-premise robot API; stated compatibility with most Otis elevators since 2000 | Production use is a contracted product and controller compatibility varies; no public service protocol was established | **Useful productized integration, not open maintenance.** The on-premise option is a real advantage over cloud-only paths. |
+| KONE APIs / E-Link / Connection gateways | Public API documentation exists; E-Link exposes OPC DA/BACnet | Equipment data requires an eligible KONE maintenance customer and API agreement; E-Link is configured by KONE; no public CPU561 service protocol or third-party credential path is established | **Application layer partly open, local service layer closed.** A connected gateway such as Connection 210 does not help a replacement maintainer without network service and authorization. |
+| TK Elevator MAX Customer API | Public developer portal documents equipment/service data, API keys and tokens | Access is tied to a subscription/contract; no equivalent public controller-service interface was established | **Good cloud developer surface, weak evidence for independent local maintenance.** |
+| Mitsubishi READY CONNECT | Official Ethernet gateway integrates calls/status with external building systems | The gateway is a product interpreter for selected Mitsubishi controller families; no public raw controller protocol was established | **Gateway openness only.** Better than hardwired relays for a purchased project, but not a general third-party service path. |
+| Hitachi connected services | Robot/building integration and remote services are publicly described | No general public developer or local commissioning protocol was established in this pass | **Lowest verified public openness in this comparison.** Revisit only with a specific controller and applicable project documents. |
+
+The strongest standards-level evidence is CiA 417. The CiA states that it
+specifies controller/unit interfaces, process data, configuration and diagnostic
+objects, enables devices from different suppliers, and supports open maintenance.
+Version 2.0.0 remains available from CiA; the 2026 version 2.4.0 draft is
+member-only. Consequently, "uses CAN" is not enough: a prospective target should
+prefer **explicit CiA 417/CANopen Lift support** over a proprietary CAN bus.
+
+### Target-selection rule for future field research
+
+Select by **controller platform and evidence package**, not the logo on the car:
+
+1. Prefer an owner-authorized training, decommissioned or bench controller.
+2. In China, first inspect NICE3000new, AS380/AS380S and BL2000-family cabinets;
+   record the exact controller, software and peripheral revisions before choosing.
+3. Prefer public installation/commissioning manuals, a documented local read
+   interface, obtainable tools, standard CiA 417 or documented Modbus, and a spare
+   or offline setup.
+4. Treat Ethernet, RS-232, RS-485 and CAN connectors as unproven until protocol,
+   pinout, electrical layer, access state and tool availability are all matched.
+5. Reject a target whose only path is an OEM cloud gateway tied to the previous
+   maintenance contract. That repeats the Connection 210 failure mode.
+6. Keep passive observation separate from parameter changes and control. Real
+   passenger-elevator writes remain HUMAN-REVIEW work.
+
+Official primary sources reviewed:
+
+- https://www.can-cia.org/can-knowledge/cia-417-series-profile-for-lift-control-systems
+- https://www.can-cia.org/news/pr-english?tx_news_pi1%5Bnews%5D=295
+- https://www.newlift.de/controllers-details/fst-2xt-en.html
+- https://www.boehnkepartner.de/fileadmin/content/boehnke-partner/downloads/bp408_broschuere_en.pdf
+- https://www.inovance.com/global/content/details_815_403274.html
+- https://www.stepelectric.com/product/12.html
+- https://www.sylg.cn/index.php/Download/download?classid=15
+- https://www.arkel.com.tr/en/urunler/arcode-integrated-lift-control-unit/arcode-en
+- https://developer.schindler.com/
+- https://www.otis.com/products-services/products/otis-integrated-dispatch
+- https://www.kone.com/en-us/advanced-people-flow-solutions/kone-apis.html
+- https://www.kone.com/en-us/advanced-people-flow-solutions/kone-e-link.html
+- https://developer.ea.tkelevator.com/
+- https://mitsubishielevator.com/products/solutions-services/readyconnect
+
 ## LCE legacy recorded/read-only compatibility
 
 Reviewed 2026-11-20 for the independent LCE-R0 research slice. The KONE-origin
