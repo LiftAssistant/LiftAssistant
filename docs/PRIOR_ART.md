@@ -538,6 +538,101 @@ Primary sources:
   2023-12-27:
   https://www.hayao.com/hezuo/info/3154
 
+## Independent modernization-controller landscape
+
+Reviewed 2026-12-21 to test whether LiftAssistant's practical entry point may be
+independent controller specialists rather than direct integration with every
+major OEM controller.
+
+The result supports that direction, but “independent” is more accurate than
+“small”. Several suppliers began as specialist controller makers and were later
+acquired by larger industrial groups. Their commercial incentive is different
+from a vertically integrated elevator OEM: they must interoperate with machines,
+drives, doors, position systems and fixtures supplied by other companies, and
+must be maintainable by independent contractors.
+
+| Supplier/platform | Verified modernization capability | Maintenance/integration exposure | Preliminary LA relevance |
+|---|---|---|---|
+| MCE (US, now Nidec) iControl/Motion | Says its controls have modernized almost every equipment type; supports AC, PMAC and DC machines | Formal “non-proprietary” owner rights; built-in diagnostics; manuals, drawings, parts and training available without an exclusive maintainer; BMS-Link exposes BACnet/IP monitoring and limited control | **Very high** for an owner-access and BMS integration reference model |
+| Böhnke+Partner (Germany, Schmersal) bp408 | Universal traction/hydraulic controller; replacement kits and controller migration products | Two CiA 417 CANopen-Lift networks, Ethernet, USB, RS-485 DCP and RS-232 gateways for Modbus/BACnet; remote menu and USB backup | **Very high** as the clearest standards-based adapter target |
+| NEW LIFT (Germany) FST-2XT MOD/FST-3 | MOD package is designed to retain or connect existing drives, door controllers and shaft equipment | CANopen for drive/door, Ethernet, serial interfaces, extensive logging; Elevision offers an API to operator solutions, but internal field bus and cloud interfaces remain vendor-controlled | **High**, subject to obtaining local protocol/API access |
+| Smartrise (US) C-series | Documented MRL modernization projects and broad legacy retrofit positioning | Local Ethernet monitoring, XML export, RS-485 DAD, BACnet/LiftNet/custom integrations and mobile parameter tools; no annual DAD software subscription claimed | **High**, with protocol disclosure/partner access still to verify |
+| Hydroware (Sweden) H2/TractionElite/HydroElite | Reuses lift structure and supports hydraulic and traction modernization; documented completed owner projects | CANopen-Lift, local Wi-Fi, diagnostic history and a monitoring interface described as adaptable to other systems; also promotes HydroCloud | **Medium-high**, especially for hydraulic/European projects |
+| GAL (US) GALaxy IV | Non-proprietary controller for geared, PMAC gearless, DC gearless and MRL traction, up to 60 floors/8 cars | Built-in diagnostics and training, but no equally clear public machine-readable API found in this pass | **Medium-high** as modernization hardware; API work required |
+| Arkel (Türkiye, now Innovalift) ARCODE | Complete integrated controller/drive for geared, gearless, MRL and machine-room systems; global modernization business | CAN-based distributed equipment and broad encoder support, but the public CAN description is not proof of CiA 417 or an open application protocol | **Medium** until controller/monitoring protocol access is verified |
+| Lester Controls (UK) ALMEGA II | Multiple real modernization references, including integration with retained equipment and reuse of DC geared/gearless machines | PC diagnostics and configurable controllers; public API/standard field-bus evidence is weaker | **Medium** and potentially useful through a supplier partnership |
+| STEP (China) C7000/MOD200 | Dedicated retrofit cabinets, automated retrofit-plan tooling and named modernization cases | Mobile commissioning and networked control, but public local API and protocol guarantees remain unclear | **Medium-high in China** if a direct engineering partnership is possible |
+
+Important primary-source findings:
+
+- MCE explicitly defines non-proprietary equipment as universally maintainable:
+  no mandatory external proprietary service tool, parts available for inventory,
+  training/support/manuals/drawings available to all, and direct support to the
+  owner's chosen maintainer. BMS-Link exports controller data to third-party BMS
+  over BACnet/IP and provides car position, calls, doors, direction and service
+  modes; some control functions are available.
+- bp408 exposes two CiA 417 networks for car and shaft/group devices. This is
+  materially stronger than a product merely saying “CAN bus”: it provides a
+  standardized object model that matches LiftAssistant's existing CiA 417 work.
+- NEW LIFT's FST-MOD explicitly targets existing drives, door controllers and
+  shaft installations. FST-2XT has CANopen drive/door interfaces, Ethernet,
+  serial service and removable logging; Elevision advertises an API, although
+  it is not established as a completely open local API.
+- Smartrise exposes useful operational data and third-party integration, but its
+  DAD and monitoring products should not be called open source or protocol-open
+  without additional documentation.
+- Hydroware combines component reuse with CANopen-Lift and explicitly states that
+  its monitoring can be adapted to other systems, but its cloud dependency and
+  licensing must be checked.
+- Arkel's scale is no longer “workshop small”: its 2023 pro-forma revenue was
+  about EUR 62 million with roughly 410 employees before Innovalift completed
+  its acquisition in 2025. This illustrates how technically strong specialist
+  suppliers can be obscure to passengers while substantial inside the trade.
+
+Architectural conclusion:
+
+1. Do not select by brand size. Select by **owner access, documented local
+   interfaces, interchangeable field devices, parts availability, training and
+   protocol stability**.
+2. An independent controller is a credible LiftAssistant hardware abstraction
+   layer, but only if it does not reproduce OEM lock-in.
+3. The first outreach/bench candidates should be:
+   **bp408/CiA 417**, **MCE/BACnet**, **NEW LIFT**, **Smartrise**, followed by a
+   China-market **Monarch or STEP** controller obtained with documented
+   engineering access.
+4. LiftAssistant should issue audited supervisory commands while certified
+   controller hardware retains motion, brake, door-lock and safety-chain
+   authority.
+5. Require an “LA-ready” evidence checklist before calling a controller open:
+   offline operation, owner-held credentials, local read API, documented command
+   scope, exportable parameters and logs, firmware/parts continuity, and no
+   mandatory exclusive maintenance contract.
+
+Primary sources:
+
+- MCE non-proprietary commitment:
+  https://moen.nidec.com/elevators/motion-control-engineering/about-mce
+- MCE BMS-Link BACnet integration:
+  https://moen.nidec.com/elevators/Motion-Control-Engineering/Products/Monitoring-Solutions/BMS-Link
+- Böhnke+Partner bp408:
+  https://www.boehnkepartner.com/en/products/control-systems/bp408
+- NEW LIFT FST-MOD:
+  https://www.newlift.de/controllers-details/fst-mod-3ba05038.html
+- NEW LIFT Elevision 4.0:
+  https://www.newlift.de/elevision-4-0-291.html
+- Smartrise DAD:
+  https://smartrise.us/product-details/35/data-acquisition-device-%28dad%29
+- Hydroware TractionElite MRL:
+  https://hydroware.global/products/tractionelite-mrl/
+- GALaxy IV:
+  https://www.gal.com/wp-content/uploads/2022/10/GALaxy-IV-Traction-Controller-Flyer.pdf
+- Arkel/Innovalift acquisition:
+  https://www.innovalift.com/17/7/innovalift-completes-acquisition-of-arkel/
+- STEP modernization case:
+  https://en.stepelectric.com/Solution_detail/86.html
+- CiA 417 overview:
+  https://www.can-cia.org/can-knowledge/cia-417-series-profile-for-lift-control-systems
+
 ## LCE legacy recorded/read-only compatibility
 
 Reviewed 2026-11-20 for the independent LCE-R0 research slice. The KONE-origin
